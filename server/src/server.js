@@ -65,7 +65,7 @@ app.use(
 app.use(
   rateLimit({
     windowMs: 60 * 1000,
-    limit: 1500, // DineMitra: many guests share one proxy IP
+    limit: Number(process.env.GLOBAL_RATE_LIMIT) || 1500, // DineMitra: many guests share one proxy IP
     standardHeaders: true,
     legacyHeaders: false,
   })

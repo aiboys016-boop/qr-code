@@ -153,6 +153,8 @@ function MenuContent() {
   const [note, setNote] = useState("");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [demoFor, setDemoFor] = useState("");
+  const [isDemo, setIsDemo] = useState(false);
+  const [upiDemoNote, setUpiDemoNote] = useState(false);
   const [preview, setPreview] = useState<MenuItem | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const openPreview = (item: MenuItem) => { setPreview(item); setPreviewOpen(true); };
@@ -182,6 +184,7 @@ function MenuContent() {
       // Sales demo personalisation (only when the server runs in demo mode):
       // ?for=<restaurant name>&pid=<Google Place ID>&area=<locality>
       if (data.demo) {
+        setIsDemo(true);
         const q = new URLSearchParams(window.location.search);
         let forName = (q.get("for") || "").trim().slice(0, 60);
         let pid = (q.get("pid") || "").trim();
@@ -769,10 +772,15 @@ function MenuContent() {
                   <p className="mt-0.5 text-[12.5px] text-zinc-500">{upiEnabled ? "Pay now by UPI, or pay cash / card to the staff." : "Pay cash, card or UPI to the staff after your meal."}</p>
                   {upiEnabled && (
                     <>
-                      <a href={upiLink(order.total, order.pickupCode)} className="dm-press mt-3 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0F5132] text-[14.5px] font-semibold text-white">
+                      <a href={upiLink(order.total, order.pickupCode)} onClick={(e) => { if (isDemo) { e.preventDefault(); setUpiDemoNote(true); } }} className="dm-press mt-3 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0F5132] text-[14.5px] font-semibold text-white">
                         <Smartphone className="h-4 w-4" aria-hidden="true" /> Pay {money(order.total)} by UPI
                       </a>
                       <p className="mt-1.5 text-center text-[11.5px] text-zinc-500">GPay · PhonePe · Paytm · to {shop.upiId}</p>
+                      {upiDemoNote && (
+                        <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-center text-[12px] leading-snug text-amber-900">
+                          Demo only — in your real setup this button opens GPay / PhonePe / Paytm with <b>your own UPI ID</b>, and the money goes straight to your bank.
+                        </p>
+                      )}
                       {upiQr && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={upiQr} alt="UPI QR code" className="mx-auto mt-3 hidden h-40 w-40 sm:block" />

@@ -13,7 +13,8 @@ const { effectivePrice } = require('../lib/pricing');
 
 const router = express.Router();
 
-router.use(rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+// DineMitra: guests often share one proxy IP (Render / restaurant Wi-Fi) — limit is configurable.
+router.use(rateLimit({ windowMs: 60 * 1000, limit: Number(process.env.PUBLIC_RATE_LIMIT) || 600, standardHeaders: true, legacyHeaders: false }));
 
 // In-memory OTP & session storage (expires after 15 mins)
 const otpStore = new Map(); // phone -> { otp, expiresAt, name }
