@@ -1,0 +1,6 @@
+**/node_modules
+**/.next
+server/data/*.db*
+server/data/.jwt-secret
+server/data/display-key
+.git

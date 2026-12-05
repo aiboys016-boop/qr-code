@@ -1,0 +1,44 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import type { ShopSettings } from "@/lib/types";
+
+export function useShopSettings() {
+  return useQuery({
+    queryKey: ["shop-settings"],
+    queryFn: async () => {
+      const s = await api.get<ShopSettings>("/settings");
+      if (s && s.currencySymbol === "Rs." && s.currencyCode === "INR") s.currencySymbol = "₹";
+      return s;
+    },
+  });
+}
+
+export interface CurrencyInfo {
+  symbol: string;
+  label: string;
+}
+
+// Currencies are defined once on the backend (backend/src/lib/currency.js)
+// so the code/symbol/label mapping can't drift between onboarding and
+// settings; this just fetches that list. Unauthenticated on purpose — the
+// onboarding flow needs it before an admin account exists.
+export function useCurrencies() {
+  return useQuery({
+    queryKey: ["currencies"],
+    queryFn: () => api.get<Record<string, CurrencyInfo>>("/settings/currencies"),
+    staleTime: Infinity,
+  });
+}
+
+export function useUpdateSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    // confirmPassword is step-up re-auth (see backend's requirePasswordConfirm
+    // on PUT /settings), not a real shop setting — kept out of ShopSettings itself.
+    mutationFn: (data: Partial<ShopSettings> & { confirmPassword?: string }) =>
+      api.put<ShopSettings>("/settings", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["shop-settings"] }),
+  });
+}

@@ -1,0 +1,40 @@
+{
+  "name": "petpuja",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Petpuja / ResturantQR POS — monorepo with Next.js client and Express/Prisma server",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "node -e \"const {spawn}=require('child_process');const s=spawn('npm',['run','dev','--prefix','server'],{stdio:'inherit',shell:true});const c=spawn('npm',['run','dev','--prefix','client'],{stdio:'inherit',shell:true});const stop=()=>{s.kill();c.kill();process.exit();};process.on('SIGINT',stop);process.on('SIGTERM',stop);\"",
+    "dev:client": "npm run dev --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "build": "npm run build --prefix server && npm run build --prefix client",
+    "build:client": "npm run build --prefix client",
+    "build:server": "npm run build --prefix server",
+    "start": "npm run start --prefix client",
+    "start:client": "npm run start --prefix client",
+    "start:server": "npm run start --prefix server",
+    "lint": "npm run lint --prefix client",
+    "test": "npm test --prefix server"
+  },
+  "overrides": {
+    "postcss": ">=8.5.18",
+    "sharp": ">=0.35.0",
+    "eslint": {
+      "brace-expansion": "^1.1.12"
+    },
+    "typescript-eslint": {
+      "brace-expansion": "^5.0.9"
+    }
+  },
+  "allowScripts": {
+    "unrs-resolver": true,
+    "@prisma/engines": true,
+    "better-sqlite3": true,
+    "prisma": true,
+    "usb": true
+  }
+}

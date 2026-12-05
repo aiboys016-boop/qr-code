@@ -1,0 +1,11 @@
+.DS_Store
+.env
+.vercel
+client/.vercel
+server/data/*
+!server/data/.gitkeep
+
+# Built installers — published as GitHub Release assets, not committed
+# (an 80MB+ binary in git history bloats every future clone forever).
+/dist/
+/packaging/dist/

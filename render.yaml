@@ -1,0 +1,16 @@
+# One free Render web service running the whole DineMitra demo (Dockerfile in repo root).
+services:
+  - type: web
+    name: dinemitra-demo
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/public/menu
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PORT
+        value: "10000"
+      - key: DEMO_AUTOLOGIN
+        value: "1"
