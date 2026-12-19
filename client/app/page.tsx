@@ -65,20 +65,20 @@ export default function HomePage() {
 
       <main>
         {/* Hero */}
-        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-8 sm:px-8 md:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:pb-24">
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-8 sm:px-8 md:grid-cols-[1.1fr_0.9fr] md:gap-8 md:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:pb-24">
           <div className="lp-in">
             <p className="flex items-center gap-3 text-[11.5px] font-semibold uppercase tracking-[0.18em] text-[#9A7330]">
               <span className="h-px w-8 bg-[#C9A55E]" aria-hidden="true" />
               QR menu · Table ordering · Billing
             </p>
-            <h1 className="lp-serif mt-5 max-w-[15ch] text-[40px] leading-[1.04] tracking-[-0.02em] [text-wrap:balance] sm:text-[54px] lg:text-[60px]">
+            <h1 className="lp-serif mt-5 max-w-[15ch] text-[40px] leading-[1.04] tracking-[-0.02em] [text-wrap:balance] sm:text-[52px] md:text-[46px] lg:text-[60px]">
               Your menu on every table. Every order, straight to the kitchen.
             </h1>
             <p className="mt-6 max-w-[52ch] text-[16.5px] leading-[1.65] text-[#4B5450] sm:text-[18px]">
               Guests scan the QR on their table, browse your dishes with photos in Hindi or English, and order or call a
               waiter from their own phone. No app to install, no waiting for a menu card.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row md:flex-col lg:flex-row">
               <Link
                 href={GUEST_MENU}
                 className="lp-btn inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#0F5132] px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-12px_rgba(15,81,50,0.8)] hover:bg-[#0C4329]"
@@ -103,7 +103,7 @@ export default function HomePage() {
           </div>
 
           {/* Real screens from the guest menu, cross-fading inside a phone */}
-          <div className="relative mx-auto w-full max-w-[460px] lg:max-w-none">
+          <div className="relative mx-auto w-full max-w-[460px] md:max-w-none">
             <div aria-hidden="true" className="absolute inset-y-8 left-0 right-[22%] overflow-hidden rounded-[28px] sm:right-[30%]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/landing/restaurant.webp" alt="" className="h-full w-full object-cover" />
