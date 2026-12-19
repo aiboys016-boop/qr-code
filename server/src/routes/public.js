@@ -91,6 +91,9 @@ router.get('/menu', async (req, res) => {
           upiId: true,
           googleReviewUrl: true,
           allowNegativeStock: true,
+          menuCoverImage: true,
+          menuLogoImage: true,
+          menuTagline: true,
         },
       }),
       prisma.product.findMany({
@@ -141,8 +144,12 @@ router.get('/menu', async (req, res) => {
       description: p.description || null,
     }));
 
+    const img = (f) => (f && NAME_RE.test(f) ? `/api/public/product-image/${f}` : null);
+    const shopOut = shop
+      ? (({ menuCoverImage, menuLogoImage, menuTagline, ...rest }) => ({ ...rest, coverImage: img(menuCoverImage), logoImage: img(menuLogoImage), tagline: menuTagline || null }))(shop)
+      : { shopName: 'Menu', currencySymbol: 'Rs.' };
     res.json({
-      shop: shop || { shopName: 'Menu', currencySymbol: 'Rs.' },
+      shop: shopOut,
       categories,
       items: menuItems,
       popular,

@@ -31,7 +31,7 @@ import { VerifactuTab } from "./VerifactuTab";
 const TABS = ["Company", "Tax & Loyalty", "Receipt", "Features", "Invoice & signature", "Payments", "Online stores", "E-mail reports", "Branches", "Reference Data", "Integrations", "VERI*FACTU", "Password", "Staff", "Updates"] as const;
 type Tab = (typeof TABS)[number];
 const RESTAURANT_TABS: readonly string[] = ["Company", "Payments", "Tax & Loyalty", "Receipt", "Invoice & signature", "Staff", "Password"];
-const TAB_LABEL: Partial<Record<string, string>> = { Company: "Restaurant", Payments: "UPI & Google reviews", "Tax & Loyalty": "GST", "Invoice & signature": "Invoice" };
+const TAB_LABEL: Partial<Record<string, string>> = { Company: "Restaurant", Payments: "QR menu & UPI", "Tax & Loyalty": "GST", "Invoice & signature": "Invoice" };
 
 export default function SettingsPage() {
   const { data: settings, isLoading, isError, error, refetch } = useShopSettings();

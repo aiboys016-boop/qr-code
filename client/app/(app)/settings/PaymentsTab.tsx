@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ImagePlus, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Field } from "@/components/ui/Field";
 import { Select } from "@/components/ui/Select";
@@ -14,17 +14,87 @@ import { api, describeApiError } from "@/lib/api";
 import { useCurrencies } from "@/hooks/useShopSettings";
 import type { ShopSettings } from "@/lib/types";
 import { useSaver } from "./useSaver";
+import { compressImage, productImageSrc } from "@/lib/productImage";
 
 const RESTAURANT_MODE = true;
 
 export function PaymentsTab({ settings }: { settings: ShopSettings }) {
   return (
     <div className="flex max-w-2xl flex-col gap-6">
+      <MenuLookCard settings={settings} />
       <UpiCard settings={settings} />
       {/* DineMitra: card terminals / foreign currency are retail extras — hidden for restaurants. */}
       {!RESTAURANT_MODE && <TerminalCard />}
       {!RESTAURANT_MODE && <FxCard base={settings.currencyCode} />}
     </div>
+  );
+}
+
+// DineMitra: each restaurant's own cover photo, logo and one-line tagline on the table QR menu.
+function MenuLookCard({ settings }: { settings: ShopSettings }) {
+  const save = useSaver();
+  const { show } = useToast();
+  const [cover, setCover] = useState<string | null>(settings.menuCoverImage ?? null);
+  const [logo, setLogo] = useState<string | null>(settings.menuLogoImage ?? null);
+  const [tagline, setTagline] = useState(settings.menuTagline ?? "");
+  const coverRef = useRef<HTMLInputElement>(null);
+  const logoRef = useRef<HTMLInputElement>(null);
+  const src = (v: string | null) => (v ? (v.startsWith("data:") ? v : productImageSrc(v)) : null);
+  const pick = (set: (v: string) => void, maxSide: number) => async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try { set(await compressImage(f, maxSide, 0.8)); } catch (err) { show(err instanceof Error ? err.message : "Could not use that image", "error"); }
+  };
+  const initials = settings.shopName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
+  return (
+    <Card className="flex flex-col gap-5 p-6">
+      <div>
+        <h2 className="text-base font-semibold">Table QR menu look</h2>
+        <p className="mt-1 text-sm text-foreground-muted">What guests see at the top of the menu after scanning. A real photo of your place or your best dish works best.</p>
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Cover photo</span>
+        <div className="relative aspect-[16/7] w-full overflow-hidden rounded-xl border border-border bg-surface-muted">
+          {src(cover) ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src(cover)!} alt="Menu cover" className="h-full w-full object-cover" />
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center gap-1 text-foreground-muted">
+              <ImagePlus className="h-7 w-7 opacity-40" aria-hidden="true" />
+              <span className="text-xs">No cover — the menu shows a clean header with your name</span>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="secondary" onClick={() => coverRef.current?.click()}>{cover ? "Change cover" : "Add cover photo"}</Button>
+          {cover && <Button type="button" variant="ghost" onClick={() => setCover(null)}><Trash2 className="h-4 w-4" aria-hidden="true" /> Remove</Button>}
+        </div>
+        <input ref={coverRef} type="file" accept="image/*" className="sr-only" aria-label="Cover photo file" onChange={pick(setCover, 1400)} />
+      </div>
+
+      <div className="flex items-center gap-4">
+        <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border bg-[#0F5132] text-lg font-bold text-white">
+          {src(logo) ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src(logo)!} alt="Logo" className="h-full w-full bg-white object-contain" />
+          ) : initials}
+        </div>
+        <div className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Logo <span className="font-normal text-foreground-muted">(optional — your initials are used if empty)</span></span>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" onClick={() => logoRef.current?.click()}>{logo ? "Change logo" : "Add logo"}</Button>
+            {logo && <Button type="button" variant="ghost" onClick={() => setLogo(null)}><Trash2 className="h-4 w-4" aria-hidden="true" /> Remove</Button>}
+          </div>
+        </div>
+        <input ref={logoRef} type="file" accept="image/*" className="sr-only" aria-label="Logo file" onChange={pick(setLogo, 400)} />
+      </div>
+
+      <Field label="Tagline (optional)" placeholder="e.g. Pahadi · North Indian · Chinese" maxLength={80} value={tagline} onChange={(e) => setTagline(e.target.value)} />
+
+      <div><Button onClick={() => save({ menuCoverImage: cover, menuLogoImage: logo, menuTagline: tagline.trim() })}>Save menu look</Button></div>
+    </Card>
   );
 }
 

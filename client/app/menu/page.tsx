@@ -5,10 +5,14 @@
 // English / Hindi switch, veg-only filter. Motion is transform/opacity only and respects reduced-motion.
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Fraunces } from "next/font/google";
 import QRCode from "qrcode";
-import { Search, X, Minus, Plus, ChevronRight, Check, Clock, ChefHat, BellRing, ArrowLeft, Loader2, Phone, Star, Banknote, Smartphone, MapPin, Flame } from "lucide-react";
+import { Search, X, Minus, Plus, ChevronRight, Check, Clock, ChefHat, BellRing, ArrowLeft, Loader2, Phone, Star, Banknote, Smartphone, MapPin, Flame, ShoppingBag, Navigation } from "lucide-react";
 import { ServiceBar } from "@/components/ServiceBar";
 import { translate, catLabel, type Lang, type MsgKey } from "@/lib/menuI18n";
+
+// Display serif for the restaurant name and section titles (one weight, self-hosted by next/font, latin only).
+const display = Fraunces({ subsets: ["latin"], weight: ["600"], variable: "--font-display", display: "swap" });
 
 // ---------- helpers ----------
 const safeLS = {
@@ -24,7 +28,6 @@ const NON_VEG = /\b(chicken|mutton|egg|eggs|fish|prawns?|keema|meat|lamb|non[- ]
 const isVeg = (name: string) => !NON_VEG.test(name);
 const slug = (s: string) => "cat-" + s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not supported */ } };
-const COVER = "/menu-cover.jpg";
 
 interface MenuItem {
   id: number;
@@ -38,7 +41,9 @@ interface MenuItem {
   image: string | null;
   description?: string | null;
 }
-interface ShopInfo { shopName: string; phone?: string | null; address1?: string | null; upiId?: string | null; googleReviewUrl?: string | null }
+interface ShopInfo { shopName: string; phone?: string | null; address1?: string | null; upiId?: string | null; googleReviewUrl?: string | null; coverImage?: string | null; logoImage?: string | null; tagline?: string | null }
+interface MenuPayload { shop?: ShopInfo; items?: MenuItem[]; popular?: unknown[]; demo?: boolean }
+const MENU_CACHE_KEY = "dm_menu_cache_v1";
 interface PlacedOrder {
   id: number; pickupCode: string; table: string; customerName: string;
   status: string; total: number; paid: boolean; paymentMethod: string; createdAt: string;
@@ -169,6 +174,66 @@ function useNow(active: boolean, every = 30_000) {
   return now;
 }
 
+// Opening animation after a QR scan: the restaurant's own photo, logo and name, then the curtain lifts onto the menu.
+// Transform/opacity only (GPU), never blocks the menu: it waits for real data, holds briefly, and can be tapped away.
+function Splash({ state, shop, table, brand, initials, t, onSkip }: {
+  state: "on" | "leaving"; shop: ShopInfo; table: string; brand: boolean; initials: string;
+  t: (k: MsgKey, vars?: Record<string, string | number>) => string; onSkip: () => void;
+}) {
+  const on = brand ? "1" : "0";
+  const words = (shop.shopName || "").split(/\s+/).filter(Boolean);
+  const d = (ms: number) => ({ transitionDelay: brand ? `${ms}ms` : "0ms" });
+  return (
+    <div role="status" aria-live="polite" aria-label={brand ? shop.shopName : t("openingMenu")} onClick={onSkip} data-state={state} className="dm-splash fixed inset-0 z-[80] overflow-hidden bg-[#0F5132] text-white">
+      <div className="dm-splash-inner absolute inset-0">
+        {shop.coverImage && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shop.coverImage} alt="" data-loaded={on} className="dm-splash-photo absolute inset-0 h-full w-full object-cover" />
+            <div aria-hidden="true" className="dm-splash-shade absolute inset-0" />
+          </>
+        )}
+        <div className="dm-splash-content relative flex h-full flex-col items-center justify-center px-8 pb-14 text-center">
+          <div className="relative h-[88px] w-[88px]">
+            <span aria-hidden="true" data-in={on} className="dm-splash-ghost absolute inset-0 rounded-[26px] bg-white/10 ring-1 ring-white/15" />
+            <div data-in={on} className="dm-splash-logo absolute inset-0 flex items-center justify-center overflow-hidden rounded-[26px] bg-white text-[28px] font-bold tracking-tight text-[#0F5132] shadow-[0_24px_60px_-24px_rgba(0,0,0,0.75)]">
+              {shop.logoImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={shop.logoImage} alt="" className="h-full w-full object-contain" />
+              ) : initials}
+            </div>
+          </div>
+          <p className="dm-display mt-6 max-w-[15ch] text-[34px] leading-[1.08] sm:max-w-[22ch] sm:text-[44px]">
+            {words.length ? words.map((w, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && " "}
+                <span className="dm-splash-word inline-block overflow-hidden pb-[0.1em] align-bottom">
+                  <span data-in={on} className="inline-block" style={d(140 + i * 70)}>{w}</span>
+                </span>
+              </React.Fragment>
+            )) : "\u00a0"}
+          </p>
+          <span aria-hidden="true" data-in={on} className="dm-splash-rule mt-4 block h-px w-10 bg-white/55" style={d(360)} />
+          {shop.tagline && (
+            <p data-in={on} className="dm-splash-line mt-3 max-w-[32ch] text-[14.5px] leading-snug text-white/80" style={d(430)}>{shop.tagline}</p>
+          )}
+          <p data-in={on} className="dm-splash-line mt-6 inline-flex h-8 items-center gap-2 rounded-full bg-white/10 px-3.5 text-[13px] font-semibold ring-1 ring-white/15 backdrop-blur-sm" style={d(540)}>
+            <span className="h-1.5 w-1.5 rounded-full bg-[#7EE2A8]" aria-hidden="true" />
+            {t("welcomeTable", { table })}
+          </p>
+        </div>
+        <div className="dm-splash-content absolute inset-x-0 bottom-[max(2.25rem,env(safe-area-inset-bottom))] flex flex-col items-center gap-3">
+          <div data-in={on} className="dm-splash-loader flex flex-col items-center gap-3" aria-hidden={brand}>
+            <span className="text-[12.5px] font-medium text-white/65">{t("openingMenu")}</span>
+            <span className="h-[3px] w-28 overflow-hidden rounded-full bg-white/15"><span className="dm-splash-bar" /></span>
+          </div>
+          <span className="text-[11px] font-medium tracking-[0.06em] text-white/45">Powered by DineMitra</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------- page ----------
 function MenuContent() {
   const params = useSearchParams();
@@ -224,13 +289,13 @@ function MenuContent() {
   const toggleVeg = () => setVegOnly((v) => { safeLS.set("dm_veg", v ? "0" : "1"); return !v; });
 
   // load menu
+  // Repeat scans open instantly from the last copy on this phone, then refresh from the server.
   const load = useCallback(async () => {
-    setLoading(true);
     setLoadError(false);
-    try {
-      const res = await fetch("/api/public/menu");
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+    let cached: MenuPayload | null = null;
+    try { const raw = safeLS.get(MENU_CACHE_KEY); if (raw) cached = JSON.parse(raw); } catch { cached = null; }
+    if (!cached || !Array.isArray(cached.items)) cached = null;
+    const apply = async (data: MenuPayload) => {
       const s: ShopInfo = { ...(data.shop || { shopName: "Menu" }) };
       // Sales demo personalisation (only when the server runs in demo mode):
       // ?for=<restaurant name>&pid=<Google Place ID>&area=<locality>
@@ -257,6 +322,8 @@ function MenuContent() {
           s.shopName = forName;
           s.address1 = area || "Haldwani";
           s.phone = null;
+          s.tagline = null;
+          s.logoImage = null;
           const handle = forName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "restaurant";
           if (s.upiId) s.upiId = `${handle}@okdemo`;
           setDemoFor(forName);
@@ -265,9 +332,20 @@ function MenuContent() {
       }
       setShop(s);
       setItems(data.items || []);
-      setPopularIds(Array.isArray(data.popular) ? data.popular.filter((n: unknown) => typeof n === "number") : []);
+      setPopularIds(Array.isArray(data.popular) ? data.popular.filter((n: unknown): n is number => typeof n === "number") : []);
+    };
+    if (cached) {
+      try { await apply(cached); setLoading(false); } catch { cached = null; }
+    }
+    if (!cached) setLoading(true);
+    try {
+      const res = await fetch("/api/public/menu");
+      if (!res.ok) throw new Error();
+      const data: MenuPayload = await res.json();
+      await apply(data);
+      safeLS.set(MENU_CACHE_KEY, JSON.stringify(data));
     } catch {
-      setLoadError(true);
+      if (!cached) setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -316,7 +394,7 @@ function MenuContent() {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const y = Math.min(window.scrollY, 320);
-        if (coverRef.current) coverRef.current.style.transform = `translate3d(0, ${y * 0.35}px, 0)`;
+        if (coverRef.current) coverRef.current.style.transform = `translate3d(0, ${y * 0.3}px, 0)`;
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -481,10 +559,65 @@ function MenuContent() {
     }
   }
 
+  // ---------- opening animation ----------
+  // on (waiting for menu + cover photo) → brand (logo/name animate in) → leaving (curtain lifts) → off
+  const [splash, setSplash] = useState<"on" | "leaving" | "off">("on");
+  const [brand, setBrand] = useState(false);
+  const firstVisit = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (firstVisit.current !== null) return; // decided once per page load (dev StrictMode runs effects twice)
+    const k = `dm_splash_${table}`;
+    try { firstVisit.current = !window.sessionStorage.getItem(k); window.sessionStorage.setItem(k, "1"); } catch { firstVisit.current = true; }
+  }, [table]);
+  useEffect(() => {
+    if (loading || brand) return;
+    if (loadError) { setSplash("off"); return; }
+    if (!shop.coverImage) { setBrand(true); return; }
+    // Start only once the photo is decoded so it fades in whole — but never wait more than 1.2s for it.
+    let done = false;
+    const go = () => { if (!done) { done = true; setBrand(true); } };
+    const im = new Image();
+    im.src = shop.coverImage;
+    im.decode().then(go, go);
+    const tm = window.setTimeout(go, 1200);
+    return () => { done = true; window.clearTimeout(tm); };
+  }, [loading, loadError, shop.coverImage, brand]);
+  useEffect(() => {
+    if (!brand || splash !== "on") return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const hold = reduce ? 350 : firstVisit.current ? 1500 : 650;
+    const tm = window.setTimeout(() => setSplash("leaving"), hold);
+    return () => window.clearTimeout(tm);
+  }, [brand, splash]);
+  useEffect(() => {
+    if (splash !== "leaving") return;
+    const tm = window.setTimeout(() => setSplash("off"), 860);
+    return () => window.clearTimeout(tm);
+  }, [splash]);
+  useEffect(() => {
+    if (splash === "off") return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [splash]);
+  const skipSplash = () => { if (brand && splash === "on") setSplash("leaving"); };
+  // Browser tab + Android address bar take the restaurant's name and brand colour.
+  useEffect(() => { if (shop.shopName) document.title = `${shop.shopName} · Menu`; }, [shop.shopName]);
+  useEffect(() => {
+    const metas = Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'));
+    if (!metas.length) { const m = document.createElement("meta"); m.name = "theme-color"; document.head.appendChild(m); metas.push(m); }
+    metas.forEach((m) => { m.content = "#0F5132"; });
+  }, []);
+  const initials = shop.shopName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "D";
+  const splashEl = splash !== "off" ? (
+    <Splash state={splash === "leaving" ? "leaving" : "on"} shop={shop} table={table} brand={brand} initials={initials} t={t} onSkip={skipSplash} />
+  ) : null;
+
   // ---------- states ----------
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F6F6F3]">
+        {splashEl}
         <div className="h-[200px] animate-pulse bg-zinc-200 sm:h-[260px]" />
         <div className="mx-auto max-w-2xl px-4 pt-4 md:max-w-4xl xl:max-w-6xl">
           <div className="h-11 animate-pulse rounded-full bg-zinc-200/70" />
@@ -513,24 +646,16 @@ function MenuContent() {
     const qty = cart[item.id] || 0;
     const discounted = item.originalPrice > item.price;
     const veg = isVeg(item.name);
+    const action = item.available ? (
+      <Stepper t={t} qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
+    ) : (
+      <span className="flex h-9 items-center rounded-full bg-zinc-100 px-3 text-[12px] font-semibold text-zinc-500 ring-1 ring-zinc-200">{t("soldOut")}</span>
+    );
     return (
       <li
         key={item.id}
-        className={`flex gap-3.5 rounded-2xl border bg-white p-3 transition-[border-color,box-shadow] duration-200 ${qty ? "border-[#0F5132]/35 shadow-[0_6px_20px_-12px_rgba(15,81,50,0.45)]" : "border-zinc-200/80"}`}
+        className={`dm-sr flex gap-4 rounded-2xl border bg-white p-3.5 transition-[border-color,box-shadow] duration-200 sm:p-4 ${qty ? "border-[#0F5132]/35 shadow-[0_6px_20px_-12px_rgba(15,81,50,0.45)]" : "border-zinc-200/80 hover:border-zinc-300"}`}
       >
-        {item.image && (
-          <button
-            type="button"
-            aria-label={t("viewPhoto", { name: item.name })}
-            onClick={() => openPreview(item)}
-            className="dm-press relative h-[112px] w-[112px] shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:h-[120px] sm:w-[120px]"
-          >
-            <DishImg src={item.image} alt={item.name} className={`h-full w-full object-cover ${item.available ? "" : "grayscale"}`} />
-            {qty > 0 && (
-              <span key={qty} className="dm-pop absolute left-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#0F5132] px-1.5 text-[11.5px] font-bold text-white shadow">{qty}×</span>
-            )}
-          </button>
-        )}
         <div className={`flex min-w-0 flex-1 flex-col ${item.available ? "" : "opacity-60"}`}>
           <div className="flex items-center gap-2">
             <FoodMark veg={veg} />
@@ -540,24 +665,34 @@ function MenuContent() {
               </span>
             )}
           </div>
-          <h3 className="mt-1 text-[15px] font-semibold leading-snug text-zinc-900">
+          <h3 className="mt-1.5 text-[15.5px] font-semibold leading-snug text-zinc-900">
             {item.image ? (
               <button type="button" onClick={() => openPreview(item)} className="text-left">{item.name}</button>
             ) : <span>{item.name}</span>}
           </h3>
-          {item.description && <p className="mt-1 line-clamp-2 text-[12.5px] leading-[1.45] text-zinc-500">{item.description}</p>}
-          <div className="mt-auto flex items-end justify-between gap-2 pt-2.5">
-            <p className="text-[15px] font-bold text-zinc-900 tabular-nums">
-              {money(item.price)}
-              {discounted && <span className="ml-1.5 text-[12px] font-normal text-zinc-400 line-through">{money(item.originalPrice)}</span>}
-            </p>
-            {item.available ? (
-              <Stepper t={t} qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
-            ) : (
-              <span className="flex h-9 items-center rounded-full bg-zinc-100 px-3 text-[12px] font-semibold text-zinc-500">{t("soldOut")}</span>
-            )}
-          </div>
+          <p className="mt-1 text-[15px] font-bold text-zinc-900 tabular-nums">
+            {money(item.price)}
+            {discounted && <span className="ml-1.5 text-[12px] font-normal text-zinc-400 line-through">{money(item.originalPrice)}</span>}
+          </p>
+          {item.description && <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-[1.5] text-zinc-500">{item.description}</p>}
+          {!item.image && <div className="mt-auto flex justify-end pt-3">{action}</div>}
         </div>
+        {item.image && (
+          <div className="relative w-[116px] shrink-0 self-start pb-[18px] sm:w-[128px]">
+            <button
+              type="button"
+              aria-label={t("viewPhoto", { name: item.name })}
+              onClick={() => openPreview(item)}
+              className="dm-press relative block aspect-square w-full overflow-hidden rounded-xl bg-zinc-100"
+            >
+              <DishImg src={item.image} alt={item.name} className={`h-full w-full object-cover ${item.available ? "" : "grayscale"}`} />
+              {qty > 0 && (
+                <span key={qty} className="dm-pop absolute left-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#0F5132] px-1.5 text-[11.5px] font-bold text-white shadow">{qty}×</span>
+              )}
+            </button>
+            <div className="absolute inset-x-0 bottom-0 flex justify-center [&>*]:shadow-[0_8px_18px_-8px_rgba(0,0,0,0.35)]">{action}</div>
+          </div>
+        )}
       </li>
     );
   };
@@ -565,199 +700,302 @@ function MenuContent() {
   const step = order ? statusIndex(order.status) : 0;
   const served = order?.status === "COLLECTED";
 
+  const hasCover = Boolean(shop.coverImage);
+
+  const tableChip = (
+    <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-[12.5px] font-bold text-[#0F5132] shadow-sm">
+      <span className="relative flex h-2 w-2 text-[#0F5132]"><span className="dm-ring" /><span className="relative h-2 w-2 rounded-full bg-[#0F5132]" /></span>
+      {table}
+    </span>
+  );
+  const langSwitch = (onDark: boolean) => (
+    <div role="group" aria-label={t("language")} className={`flex h-8 items-center rounded-full p-0.5 text-[12.5px] font-semibold ${onDark ? "bg-black/35 text-white ring-1 ring-white/15 backdrop-blur-md" : "bg-white/10 text-white ring-1 ring-white/20"}`}>
+      {(["en", "hi"] as const).map((l) => (
+        <button key={l} type="button" aria-pressed={lang === l} onClick={() => switchLang(l)}
+          className={`h-7 rounded-full px-3 transition-colors duration-200 ${lang === l ? "bg-white text-zinc-900" : "text-white/85"}`}>
+          {l === "en" ? "English" : "हिंदी"}
+        </button>
+      ))}
+    </div>
+  );
+
+  const cartLines = (compact: boolean) => (
+    <ul>
+      {lines.map(({ item, qty }) => (
+        <li key={item.id} className={`flex items-center gap-3 border-b border-zinc-100 ${compact ? "py-3" : "py-3.5"}`}>
+          {item.image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={item.image} alt="" className={`${compact ? "h-10 w-10" : "h-11 w-11"} shrink-0 rounded-lg object-cover`} />
+          ) : <FoodMark veg={isVeg(item.name)} />}
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-[14px] font-medium"><FoodMark veg={isVeg(item.name)} size={12} /><span className="truncate">{item.name}</span></p>
+            <p className="text-[12.5px] text-zinc-500 tabular-nums">{money(item.price * qty)}</p>
+          </div>
+          <Stepper t={t} size="sm" qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <div className="min-h-screen bg-[#F6F6F3] pb-32 text-zinc-900 antialiased">
+    <div className="min-h-screen bg-[#F6F6F3] pb-32 text-zinc-900 antialiased lg:pb-16">
+      {splashEl}
       {demoFor && (
         <div className="bg-zinc-900 px-4 py-1.5 text-center text-[11.5px] font-medium text-white/85">
           Demo for <span className="font-semibold text-white">{demoFor}</span> · sample menu &amp; photos
         </div>
       )}
 
-      {/* Cover */}
-      <div className="relative h-[208px] overflow-hidden bg-zinc-800 sm:h-[270px]">
-        <div className="dm-cover-in absolute inset-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img ref={coverRef} src={COVER} alt="" fetchPriority="high" className="dm-cover absolute inset-0 h-[115%] w-full object-cover object-[50%_62%]" />
-        </div>
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/20" />
-        <div className="absolute inset-x-0 top-0 mx-auto flex max-w-2xl items-center justify-between px-4 pt-3.5 md:max-w-4xl xl:max-w-6xl">
-          <span className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12.5px] font-bold text-[#0F5132] shadow-sm">
-            <span className="relative flex h-2 w-2 text-[#0F5132]"><span className="dm-ring" /><span className="relative h-2 w-2 rounded-full bg-[#0F5132]" /></span>
-            {table}
-          </span>
-          <div role="group" aria-label="Language" className="flex h-8 items-center rounded-full bg-black/40 p-0.5 text-[12.5px] font-semibold text-white ring-1 ring-white/15 backdrop-blur-md">
-            {(["en", "hi"] as const).map((l) => (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={lang === l}
-                onClick={() => switchLang(l)}
-                className={`h-7 rounded-full px-3 transition-colors duration-200 ${lang === l ? "bg-white text-zinc-900" : "text-white/85"}`}
-              >
-                {l === "en" ? "English" : "हिंदी"}
-              </button>
-            ))}
+      {/* Hero — the restaurant's own photo with its name on it, like the top of a proper restaurant website */}
+      <div className={`relative overflow-hidden ${hasCover ? "bg-zinc-800" : "bg-[#0F5132]"}`}>
+        {hasCover && (
+          <>
+            <div className={`absolute inset-0 ${splash === "on" ? "" : "dm-cover-in"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img ref={coverRef} src={shop.coverImage!} alt="" fetchPriority="high" className="dm-cover absolute inset-0 h-[118%] w-full object-cover object-[50%_60%]" />
+            </div>
+            <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.4)_0%,rgba(0,0,0,0.06)_28%,rgba(0,0,0,0.22)_55%,rgba(0,0,0,0.8)_100%)]" />
+          </>
+        )}
+        <div className="relative mx-auto flex min-h-[292px] max-w-6xl flex-col px-4 pb-12 pt-3.5 sm:min-h-[340px] sm:px-6 lg:min-h-[380px] lg:pb-14">
+          <div className="flex items-center justify-between">{tableChip}{langSwitch(hasCover)}</div>
+          <div className={`mt-auto flex items-end gap-3.5 pt-10 text-white sm:gap-5 ${splash === "on" ? "" : "dm-reveal"}`}>
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white text-[19px] font-bold tracking-tight text-[#0F5132] shadow-[0_10px_30px_-12px_rgba(0,0,0,0.6)] sm:h-[76px] sm:w-[76px] sm:rounded-[22px] sm:text-[24px]">
+              {shop.logoImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={shop.logoImage} alt="" className="h-full w-full object-contain" />
+              ) : initials}
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="dm-display text-[30px] leading-[1.05] [text-wrap:balance] sm:text-[42px] lg:text-[48px]">{shop.shopName}</h1>
+              {shop.tagline && <p className="mt-1.5 line-clamp-2 text-[14px] leading-snug text-white/85 sm:text-[15.5px]">{shop.tagline}</p>}
+              <p className="mt-1.5 flex min-w-0 items-center gap-1 text-[12.5px] text-white/70 sm:text-[13.5px]">
+                {shop.address1 && <><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{shop.address1}</span><span className="text-white/40">·</span></>}
+                <span className="shrink-0">{t("dineIn")}</span>
+              </p>
+            </div>
           </div>
-        </div>
-        <div className="absolute inset-x-0 bottom-0 mx-auto max-w-2xl px-4 pb-4 md:max-w-4xl xl:max-w-6xl">
-          <h1 className="dm-rise text-[25px] font-extrabold leading-tight tracking-[-0.02em] text-white sm:text-[30px]">{shop.shopName}</h1>
-          <p className="dm-rise mt-1 flex items-center gap-1.5 text-[13px] text-white/85" style={{ animationDelay: "80ms" }}>
-            {shop.address1 && <><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{shop.address1}<span className="text-white/50">·</span></>}
-            {t("dineIn")}
-          </p>
         </div>
       </div>
 
-      {/* Sticky search + filters + sections */}
-      <header ref={headerRef} className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 pt-3 md:max-w-4xl xl:max-w-6xl">
-          <label className="relative block flex-1">
-            <span className="sr-only">{t("search")}</span>
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t("search")}
-              className="h-11 w-full rounded-full border border-transparent bg-zinc-100 pl-10 pr-10 text-[14px] outline-none transition-colors duration-200 focus-visible:outline-none placeholder:text-zinc-500 focus:border-[#0F5132]/40 focus:bg-white"
-            />
-            {query && (
-              <button type="button" aria-label={t("clearSearch")} onClick={() => setQuery("")} className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-zinc-400">
-                <X className="h-4 w-4" />
+      <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
+        <div className={`min-w-0 ${splash === "on" ? "" : "dm-reveal"}`}>
+          {/* Table service — floats over the bottom edge of the hero */}
+          <section aria-label={t("dineIn")} className="relative z-10 -mt-7 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-[0_14px_36px_-22px_rgba(0,0,0,0.45)]">
+            <ServiceBar table={table} lang={lang} variant="inline" />
+          </section>
+
+          {/* Sticky search + filter + sections */}
+          <header ref={headerRef} className="sticky top-0 z-30 -mx-4 border-b border-zinc-200/70 bg-[#F6F6F3] px-4 pt-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+            <div className="flex items-center gap-2">
+              <label className="relative block flex-1">
+                <span className="sr-only">{t("search")}</span>
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t("search")}
+                  className="h-11 w-full rounded-full border border-zinc-200/80 bg-white pl-10 pr-10 text-[14px] outline-none transition-colors duration-200 focus-visible:outline-none placeholder:text-zinc-500 focus:border-[#0F5132]/45"
+                />
+                {query && (
+                  <button type="button" aria-label={t("clearSearch")} onClick={() => setQuery("")} className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-zinc-400">
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </label>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={vegOnly}
+                aria-label={t("vegOnlyLabel")}
+                onClick={toggleVeg}
+                className={`dm-press flex h-11 shrink-0 items-center gap-2 rounded-full border pl-3 pr-2 text-[13px] font-semibold ${vegOnly ? "border-[#1B7F3B]/40 bg-[#1B7F3B]/[0.07] text-[#1B7F3B]" : "border-zinc-200/80 bg-white text-zinc-700"}`}
+              >
+                <FoodMark veg />
+                {t("vegOnly")}
+                <span className={`relative h-5 w-8 rounded-full transition-colors duration-200 ${vegOnly ? "bg-[#1B7F3B]" : "bg-zinc-300"}`} aria-hidden="true">
+                  <span className="dm-switch-knob absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow" style={{ transform: vegOnly ? "translateX(12px)" : "none" }} />
+                </span>
+              </button>
+            </div>
+
+            {!searchResults && (
+              <nav ref={tabsRef} aria-label={t("sections")} className="no-scrollbar relative -mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+                <span
+                  aria-hidden="true"
+                  className="dm-tab-ink pointer-events-none absolute left-0 top-0 h-8 rounded-full bg-[#0F5132]"
+                  style={{ width: ink.w, transform: `translate3d(${ink.x}px,0,0)`, opacity: ink.w ? 1 : 0 }}
+                />
+                {categories.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    data-tab={c}
+                    aria-current={activeCat === c ? "true" : undefined}
+                    onClick={() => jumpTo(c)}
+                    className={`relative z-[1] h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-300 ${activeCat === c ? "text-white" : "text-zinc-600 hover:text-zinc-900"}`}
+                  >
+                    {cat(c)}
+                  </button>
+                ))}
+              </nav>
+            )}
+            {searchResults && <div className="h-3" />}
+          </header>
+
+          <main>
+            {order && !searchResults && (
+              <button
+                type="button"
+                onClick={() => setSheet("status")}
+                className="dm-rise mt-4 block w-full rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-[0_8px_24px_-16px_rgba(0,0,0,0.25)]"
+              >
+                <span className="flex items-center gap-3">
+                  <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${served ? "bg-[#0F5132] text-white" : "bg-amber-500 text-white"}`}>
+                    {!served && <span className="dm-ring text-amber-500" aria-hidden="true" />}
+                    <span className="relative">{served ? <Check className="h-4 w-4" strokeWidth={3} /> : step === 1 ? <ChefHat className="h-4 w-4" /> : step === 2 ? <BellRing className="h-4 w-4" /> : <Clock className="h-4 w-4" />}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14.5px] font-semibold text-zinc-900">{served ? t("served") : t(STATUS_STEPS[step]?.label ?? "s0")}</span>
+                    <span className="block text-[12.5px] text-zinc-500">{t("order")} #{order.pickupCode} · {money(order.total)}</span>
+                  </span>
+                  <span className="flex items-center text-[13px] font-semibold text-[#0F5132]">{t("track")} <ChevronRight className="h-4 w-4" /></span>
+                </span>
+                <span className="mt-3 block"><ProgressLine step={step} served={served} /></span>
               </button>
             )}
-          </label>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={vegOnly}
-            aria-label={t("vegOnlyLabel")}
-            onClick={toggleVeg}
-            className={`dm-press flex h-11 shrink-0 items-center gap-2 rounded-full border pl-3 pr-2 text-[13px] font-semibold ${vegOnly ? "border-[#1B7F3B]/40 bg-[#1B7F3B]/[0.07] text-[#1B7F3B]" : "border-zinc-200 bg-white text-zinc-700"}`}
-          >
-            <FoodMark veg />
-            {t("vegOnly")}
-            <span className={`relative h-5 w-8 rounded-full transition-colors duration-200 ${vegOnly ? "bg-[#1B7F3B]" : "bg-zinc-300"}`} aria-hidden="true">
-              <span className="dm-switch-knob absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow" style={{ transform: vegOnly ? "translateX(12px)" : "none" }} />
-            </span>
-          </button>
+
+            {/* Most ordered */}
+            {!searchResults && popular.length >= 3 && (
+              <section className="pt-6" aria-labelledby="dm-popular">
+                <h2 id="dm-popular" className="dm-display text-[22px] leading-tight sm:text-[24px]">{t("mostOrdered")}</h2>
+                <p className="text-[12.5px] text-zinc-500">{t("mostOrderedSub")}</p>
+                <ul className="dm-snap dm-stagger no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 sm:[mask-image:linear-gradient(to_right,#000_90%,transparent)] lg:mx-0 lg:px-0">
+                  {popular.map((item, i) => {
+                    const qty = cart[item.id] || 0;
+                    return (
+                      <li key={item.id} className="w-[148px] shrink-0 sm:w-[160px]">
+                        <button type="button" onClick={() => openPreview(item)} aria-label={t("viewPhoto", { name: item.name })} className="dm-press relative block aspect-[6/5] w-full overflow-hidden rounded-2xl bg-zinc-200">
+                          <DishImg src={item.image!} alt={item.name} eager={i < 3} className="h-full w-full object-cover" />
+                          <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-white/95 px-1.5 text-[11.5px] font-bold text-zinc-900 shadow-sm">{i + 1}</span>
+                          {qty > 0 && <span key={qty} className="dm-pop absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#0F5132] px-1.5 text-[11.5px] font-bold text-white shadow">{qty}×</span>}
+                        </button>
+                        <p className="mt-2 flex items-start gap-1.5 text-[13.5px] font-semibold leading-snug text-zinc-900">
+                          <span className="mt-[2px]"><FoodMark veg={isVeg(item.name)} size={12} /></span>
+                          <span className="line-clamp-1">{item.name}</span>
+                        </p>
+                        <div className="mt-1.5 flex items-center justify-between gap-1">
+                          <span className="text-[14px] font-bold tabular-nums">{money(item.price)}</span>
+                          <Stepper t={t} size="sm" qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {searchResults ? (
+              <section className="pt-2">
+                <p className="pb-3 pt-4 text-[13px] text-zinc-500">{searchResults.length === 1 ? t("result1", { q: query.trim() }) : t("results", { n: searchResults.length, q: query.trim() })}</p>
+                {searchResults.length ? <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{searchResults.map(renderItem)}</ul> : <p className="py-10 text-center text-sm text-zinc-500">{t("noMatch")}</p>}
+              </section>
+            ) : grouped.length === 0 ? (
+              <p className="py-14 text-center text-sm text-zinc-500">{t("noVegHere")}</p>
+            ) : (
+              grouped.map(({ cat: c, list }) => (
+                <section key={c} id={slug(c)} data-cat={c} className="pt-9">
+                  <h2 className="flex items-center gap-3">
+                    <span className="dm-display text-[22px] leading-tight sm:text-[24px]">{cat(c)}</span>
+                    <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[11.5px] font-semibold text-zinc-600">{list.length}</span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-zinc-200" />
+                  </h2>
+                  <ul className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{list.map(renderItem)}</ul>
+                </section>
+              ))
+            )}
+
+            {/* Visit us — the restaurant's own contact block, like the footer of a proper website */}
+            <footer className="mt-12">
+              <div className="rounded-2xl border border-zinc-200/70 bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-5">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0F5132] text-[16px] font-bold text-white ring-1 ring-black/5">
+                    {shop.logoImage ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={shop.logoImage} alt="" loading="lazy" className="h-full w-full bg-white object-contain" />
+                    ) : initials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-zinc-500">{t("visitUs")}</p>
+                    <p className="truncate text-[15.5px] font-bold tracking-[-0.01em]">{shop.shopName}</p>
+                    {shop.address1 && <p className="truncate text-[13px] text-zinc-600">{shop.address1}</p>}
+                  </div>
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-0 sm:flex sm:shrink-0">
+                  {shop.phone && (
+                    <a href={`tel:${shop.phone}`} className="dm-press inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">
+                      <Phone className="h-3.5 w-3.5" aria-hidden="true" /> {t("callUs")}
+                    </a>
+                  )}
+                  {shop.address1 && (
+                    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${shop.shopName}, ${shop.address1}`)}`} target="_blank" rel="noopener noreferrer" className="dm-press inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">
+                      <Navigation className="h-3.5 w-3.5" aria-hidden="true" /> {t("directions")}
+                    </a>
+                  )}
+                  {shop.googleReviewUrl && (
+                    <a href={shop.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="dm-press col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#0F5132] px-4 text-[13px] font-semibold text-white hover:bg-[#0c4429] sm:col-span-1">
+                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-hidden="true" /> {t("rateGoogle")}
+                    </a>
+                  )}
+                </div>
+              </div>
+              <div className="mt-5 text-center text-[12px] leading-relaxed text-zinc-500">
+                <p>{t("pricesIn")} <span className="inline-flex items-center gap-1"><FoodMark veg /> {t("veg")}</span> <span className="ml-2 inline-flex items-center gap-1"><FoodMark veg={false} /> {t("nonVeg")}</span></p>
+                <p className="mt-1.5 text-zinc-400">{t("poweredBy")}</p>
+              </div>
+            </footer>
+          </main>
         </div>
 
-        {!searchResults && (
-          <nav ref={tabsRef} aria-label={t("sections")} className="no-scrollbar relative mx-auto mt-3 flex max-w-2xl gap-1 overflow-x-auto px-4 pb-3 md:max-w-4xl xl:max-w-6xl">
-            <span
-              aria-hidden="true"
-              className="dm-tab-ink pointer-events-none absolute left-0 top-0 h-8 rounded-full bg-[#0F5132]"
-              style={{ width: ink.w, transform: `translate3d(${ink.x}px,0,0)`, opacity: ink.w ? 1 : 0 }}
-            />
-            {categories.map((c) => (
-              <button
-                key={c}
-                type="button"
-                data-tab={c}
-                aria-current={activeCat === c ? "true" : undefined}
-                onClick={() => jumpTo(c)}
-                className={`relative z-[1] h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-300 ${activeCat === c ? "text-white" : "text-zinc-600 hover:text-zinc-900"}`}
-              >
-                {cat(c)}
-              </button>
-            ))}
-          </nav>
-        )}
-        {searchResults && <div className="h-3" />}
-      </header>
-
-      <main className="mx-auto max-w-2xl px-4 md:max-w-4xl xl:max-w-6xl">
-        {order && !searchResults && (
-          <button
-            type="button"
-            onClick={() => setSheet("status")}
-            className="dm-rise mt-4 block w-full rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-[0_8px_24px_-16px_rgba(0,0,0,0.25)]"
-          >
-            <span className="flex items-center gap-3">
-              <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${served ? "bg-[#0F5132] text-white" : "bg-amber-500 text-white"}`}>
-                {!served && <span className="dm-ring text-amber-500" aria-hidden="true" />}
-                <span className="relative">{served ? <Check className="h-4 w-4" strokeWidth={3} /> : step === 1 ? <ChefHat className="h-4 w-4" /> : step === 2 ? <BellRing className="h-4 w-4" /> : <Clock className="h-4 w-4" />}</span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[14.5px] font-semibold text-zinc-900">{served ? t("served") : t(STATUS_STEPS[step]?.label ?? "s0")}</span>
-                <span className="block text-[12.5px] text-zinc-500">{t("order")} #{order.pickupCode} · {money(order.total)}</span>
-              </span>
-              <span className="flex items-center text-[13px] font-semibold text-[#0F5132]">{t("track")} <ChevronRight className="h-4 w-4" /></span>
-            </span>
-            <span className="mt-3 block"><ProgressLine step={step} served={served} /></span>
-          </button>
-        )}
-        {!searchResults && <div className="pt-4"><ServiceBar table={table} lang={lang} /></div>}
-
-        {/* Most ordered */}
-        {!searchResults && popular.length >= 3 && (
-          <section className="pt-7" aria-labelledby="dm-popular">
-            <div className="flex items-end justify-between">
-              <div>
-                <h2 id="dm-popular" className="text-[17px] font-bold tracking-[-0.01em]">{t("mostOrdered")}</h2>
-                <p className="text-[12.5px] text-zinc-500">{t("mostOrderedSub")}</p>
-              </div>
+        {/* Desktop / tablet-landscape: order panel always visible */}
+        <aside className="hidden lg:block" aria-label={t("yourOrder")}>
+          <div className="sticky top-4 z-10 -mt-7 flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-[0_14px_36px_-24px_rgba(0,0,0,0.35)]">
+            <div className="flex items-baseline justify-between border-b border-zinc-100 px-5 py-4">
+              <p className="text-[16px] font-bold">{t("yourOrder")}</p>
+              <p className="text-[12.5px] text-zinc-500">{table}</p>
             </div>
-            <ul className="dm-snap dm-stagger no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1">
-              {popular.map((item, i) => {
-                const qty = cart[item.id] || 0;
-                return (
-                  <li key={item.id} className="w-[152px] shrink-0">
-                    <button type="button" onClick={() => openPreview(item)} aria-label={t("viewPhoto", { name: item.name })} className="dm-press relative block h-[124px] w-full overflow-hidden rounded-2xl bg-zinc-200">
-                      <DishImg src={item.image!} alt={item.name} eager={i < 3} className="h-full w-full object-cover" />
-                      <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-white/95 px-1.5 text-[11.5px] font-bold text-zinc-900 shadow-sm">{i + 1}</span>
-                      {qty > 0 && <span key={qty} className="dm-pop absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#0F5132] px-1.5 text-[11.5px] font-bold text-white shadow">{qty}×</span>}
-                    </button>
-                    <p className="mt-2 flex items-start gap-1.5 text-[13.5px] font-semibold leading-snug text-zinc-900">
-                      <span className="mt-[2px]"><FoodMark veg={isVeg(item.name)} size={12} /></span>
-                      <span className="line-clamp-1">{item.name}</span>
-                    </p>
-                    <div className="mt-1.5 flex items-center justify-between gap-1">
-                      <span className="text-[14px] font-bold tabular-nums">{money(item.price)}</span>
-                      <Stepper t={t} size="sm" qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-
-        {searchResults ? (
-          <section className="pt-2">
-            <p className="pb-3 pt-4 text-[13px] text-zinc-500">{searchResults.length === 1 ? t("result1", { q: query.trim() }) : t("results", { n: searchResults.length, q: query.trim() })}</p>
-            {searchResults.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{searchResults.map(renderItem)}</ul> : <p className="py-10 text-center text-sm text-zinc-500">{t("noMatch")}</p>}
-          </section>
-        ) : grouped.length === 0 ? (
-          <p className="py-14 text-center text-sm text-zinc-500">{t("noVegHere")}</p>
-        ) : (
-          grouped.map(({ cat: c, list }) => (
-            <section key={c} id={slug(c)} data-cat={c} className="pt-7">
-              <h2 className="flex items-center gap-3 text-[17px] font-bold tracking-[-0.01em]">
-                {cat(c)}
-                <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[11.5px] font-semibold text-zinc-600">{list.length}</span>
-                <span aria-hidden="true" className="h-px flex-1 bg-zinc-200" />
-              </h2>
-              <ul className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map(renderItem)}</ul>
-            </section>
-          ))
-        )}
-
-        <footer className="mt-10 border-t border-zinc-200/70 pt-5 text-center text-[12px] leading-relaxed text-zinc-400">
-          <p>{t("pricesIn")} <span className="inline-flex items-center gap-1"><FoodMark veg /> {t("veg")}</span> <span className="ml-2 inline-flex items-center gap-1"><FoodMark veg={false} /> {t("nonVeg")}</span></p>
-          {shop.phone && (
-            <a href={`tel:${shop.phone}`} className="mt-2 inline-flex items-center gap-1 text-zinc-500"><Phone className="h-3 w-3" /> {shop.phone}</a>
-          )}
-          {shop.googleReviewUrl && (
-            <a href={shop.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center justify-center gap-1 font-medium text-zinc-600"><Star className="h-3 w-3 fill-amber-500 text-amber-500" /> {t("rateGoogle")}</a>
-          )}
-          <p className="mt-2">{t("poweredBy")}</p>
-        </footer>
-      </main>
+            {count === 0 ? (
+              <div className="flex flex-col items-center px-6 py-10 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 text-zinc-400"><ShoppingBag className="h-5 w-5" /></span>
+                <p className="mt-3 text-[14px] font-semibold text-zinc-800">{t("emptyCart")}</p>
+                <p className="mt-1 text-[12.5px] leading-relaxed text-zinc-500">{t("emptyCartSub")}</p>
+              </div>
+            ) : (
+              <>
+                <div className="min-h-0 flex-1 overflow-y-auto px-5">
+                  {cartLines(true)}
+                  <label className="mt-3 block pb-4">
+                    <span className="text-[12.5px] font-semibold text-zinc-700">{t("cookingNote")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
+                    <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} rows={2} placeholder={t("notePh")}
+                      className="mt-1.5 w-full resize-none rounded-xl border border-zinc-200 px-3 py-2 text-[13.5px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500" />
+                  </label>
+                </div>
+                <div className="border-t border-zinc-100 p-4">
+                  <div className="mb-3 flex justify-between text-[14px] font-bold"><span>{t("toPay")}</span><span key={total} className="dm-pop tabular-nums">{money(total)}</span></div>
+                  <button type="button" onClick={() => setSheet("details")} className="dm-press flex h-12 w-full items-center justify-center gap-1 rounded-xl bg-[#0F5132] text-[15px] font-semibold text-white">
+                    {t("continue")} <ChevronRight className="h-4 w-4" />
+                  </button>
+                  <p className="mt-2 text-center text-[11.5px] text-zinc-400">{t("taxNote")}</p>
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+      </div>
 
       {/* Cart bar */}
       {count > 0 && sheet === null && (
-        <div className="dm-rise fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-[#F6F6F3] via-[#F6F6F3]/90 to-transparent px-4 pb-4 pt-6">
+        <div className="dm-rise fixed inset-x-0 bottom-0 z-40 lg:hidden bg-gradient-to-t from-[#F6F6F3] via-[#F6F6F3]/90 to-transparent px-4 pb-4 pt-6">
           <button
             key={count}
             type="button"
@@ -826,22 +1064,7 @@ function MenuContent() {
           <button type="button" aria-label={t("close")} onClick={() => setSheet(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100"><X className="h-4 w-4" /></button>
         </div>
         <div className="flex-1 overflow-y-auto px-5">
-          <ul>
-            {lines.map(({ item, qty }) => (
-              <li key={item.id} className="flex items-center gap-3 border-b border-zinc-100 py-3.5">
-                {item.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={item.image} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
-                ) : <FoodMark veg={isVeg(item.name)} />}
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1.5 text-[14.5px] font-medium"><FoodMark veg={isVeg(item.name)} size={12} /><span className="truncate">{item.name}</span></p>
-                  <p className="text-[13px] text-zinc-500 tabular-nums">{money(item.price)}</p>
-                </div>
-                <Stepper t={t} size="sm" qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
-                <p className="w-14 text-right text-[14px] font-semibold tabular-nums">{money(item.price * qty)}</p>
-              </li>
-            ))}
-          </ul>
+          {cartLines(false)}
           <label className="mt-4 block">
             <span className="text-[13px] font-semibold text-zinc-700">{t("cookingNote")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
             <textarea
@@ -1037,8 +1260,10 @@ function MenuContent() {
 
 export default function MenuPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F6F6F3]" />}>
-      <MenuContent />
-    </Suspense>
+    <div className={display.variable}>
+      <Suspense fallback={<div className="fixed inset-0 bg-[#0F5132]" />}>
+        <MenuContent />
+      </Suspense>
+    </div>
   );
 }

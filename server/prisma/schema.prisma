@@ -77,6 +77,9 @@ model ShopSettings {
   // and printed on invoices.
   upiId          String?
   googleReviewUrl String? // DineMitra: guest menu 'Rate us on Google' link
+  menuCoverImage String? // DineMitra: guest menu cover photo (file in data/product-images)
+  menuLogoImage  String? // DineMitra: guest menu logo (file in data/product-images)
+  menuTagline    String? // DineMitra: e.g. "Pahadi · North Indian · Chinese"
   termsText      String?
   // Optional feature switch: ask for an IMEI / serial number at the moment of
   // sale (and track warranty from it). Off by default — most shops don't need it.

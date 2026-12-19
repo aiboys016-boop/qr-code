@@ -45,6 +45,9 @@ export interface ShopSettings {
   invoiceLayout: "receipt" | "a4";
   upiId: string | null;
   googleReviewUrl?: string | null;
+  menuCoverImage?: string | null;
+  menuLogoImage?: string | null;
+  menuTagline?: string | null;
   termsText: string | null;
   cashDrawer: boolean;
   serialTracking: boolean;

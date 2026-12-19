@@ -13,7 +13,7 @@ const BUTTONS: { type: ReqType; label: MsgKey; Icon: typeof HandPlatter; done: M
   { type: "BILL", label: "bill", Icon: ReceiptText, done: "billOnWay" },
 ];
 
-export function ServiceBar({ table, lang = "en" }: { table: string; lang?: Lang }) {
+export function ServiceBar({ table, lang = "en", variant = "cards" }: { table: string; lang?: Lang; variant?: "cards" | "inline" }) {
   const t = (k: MsgKey) => translate(lang, k);
   const [busy, setBusy] = useState<ReqType | null>(null);
   const [sent, setSent] = useState<Partial<Record<ReqType, number>>>({});
@@ -49,7 +49,7 @@ export function ServiceBar({ table, lang = "en" }: { table: string; lang?: Lang 
 
   return (
     <section aria-label={t("tableService")}>
-      <div className="grid grid-cols-3 gap-2">
+      <div className={variant === "inline" ? "grid grid-cols-3 divide-x divide-zinc-100" : "grid grid-cols-3 gap-2"}>
         {BUTTONS.map(({ type, label, Icon }) => {
           const recently = sent[type] && Date.now() - (sent[type] as number) < 45_000;
           return (
@@ -58,7 +58,9 @@ export function ServiceBar({ table, lang = "en" }: { table: string; lang?: Lang 
               type="button"
               onClick={() => send(type)}
               disabled={busy !== null}
-              className={`dm-press flex h-[46px] items-center justify-center gap-2 rounded-xl border text-[13px] font-semibold ${recently ? "border-[#0F5132]/25 bg-[#0F5132]/[0.06] text-[#0F5132]" : "border-zinc-200/90 bg-white text-zinc-800"}`}
+              className={variant === "inline"
+                ? `flex h-12 items-center justify-center gap-1.5 whitespace-nowrap px-1 text-[12.5px] font-semibold transition-colors duration-150 first:rounded-bl-2xl last:rounded-br-2xl active:bg-zinc-50 sm:text-[13px] ${recently ? "text-[#0F5132]" : "text-zinc-800"}`
+                : `dm-press flex h-[46px] items-center justify-center gap-2 rounded-xl border text-[13px] font-semibold ${recently ? "border-[#0F5132]/25 bg-[#0F5132]/[0.06] text-[#0F5132]" : "border-zinc-200/90 bg-white text-zinc-800"}`}
             >
               {busy === type ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

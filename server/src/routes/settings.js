@@ -1,3 +1,4 @@
+const { saveProductImage, NAME_RE } = require('../lib/productImages');
 const express = require('express');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
@@ -45,6 +46,10 @@ const fields = {
   // UPI VPA, e.g. shop@okhdfcbank — letters/digits/.-_ then @handle.
   upiId: z.string().trim().max(100).regex(/^[\w.\-]{2,64}@[A-Za-z][A-Za-z0-9.\-]{1,40}$/, 'Enter a valid UPI id like shop@bank').optional().or(z.literal('')),
   googleReviewUrl: z.string().trim().max(300).url('Paste the full Google review link (https://…)').optional().or(z.literal('')), // DineMitra
+  // DineMitra guest-menu look: a PNG/JPEG/WebP data URL to set, null to remove (a stored file name is kept as is).
+  menuCoverImage: z.string().max(1_200_000).nullable().optional(),
+  menuLogoImage: z.string().max(1_200_000).nullable().optional(),
+  menuTagline: z.string().trim().max(80).optional().or(z.literal('')),
   termsText: z.string().trim().max(600).optional().or(z.literal('')),
   cashDrawer: z.boolean(),
   serialTracking: z.boolean(),
@@ -134,6 +139,13 @@ router.put('/', requireAuth, requireAdmin, requirePasswordConfirm, async (req, r
   }
   const data = { ...parsed.data };
   if (data.currencyCode) data.currencySymbol = symbolFor(data.currencyCode);
+  // Menu photos arrive as data URLs and are stored as files; the row keeps only the file name.
+  for (const key of ['menuCoverImage', 'menuLogoImage']) {
+    const v = data[key];
+    if (v === undefined || v === null) continue;
+    if (NAME_RE.test(v)) { if (v !== existing[key]) delete data[key]; continue; }
+    try { data[key] = saveProductImage(v); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
 
   const updated = await prisma.shopSettings.update({ where: { id: existing.id }, data });
   res.json(clientView(updated, true));
