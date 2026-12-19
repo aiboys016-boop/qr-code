@@ -58,7 +58,7 @@ export function GlobalSearch({ onClose, sym }: { onClose: () => void; sym: strin
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/65 p-4 pt-[12vh]"
       role="dialog"
       aria-modal="true"
       aria-label="Global search"

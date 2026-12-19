@@ -150,9 +150,7 @@ svg.lucide {
 
 /* Frosted glass surface for headers, dropdowns, and elevated panels. */
 .glass-panel {
-  background: var(--surface-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--surface-elevated, var(--surface-glass));
   border: 1px solid var(--border-subtle);
 }
 
@@ -428,4 +426,35 @@ svg.lucide {
   .lp-in > *, .lp-phone, .lp-ticket { animation: none !important; }
   .lp-shot { animation: none !important; }
   .lp-shot-1 { opacity: 1; }
+}
+
+/* 60fps pass — compositor-only motion.
+   Cover parallax: CSS scroll-driven animation (off the main thread). Older browsers fall back to the rAF handler in menu/page.tsx. */
+@keyframes dm-par { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 96px, 0); } }
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .dm-cover { animation: dm-par 1ms linear both; animation-timeline: scroll(root block); animation-range: 0px 320px; }
+  }
+}
+/* Tab ink width changes stay inside the tab strip (no full-page layout). */
+.dm-tabs { contain: layout paint; }
+a, button, [role="button"], input, select, textarea, label { touch-action: manipulation; }
+
+/* Landing v2 — editorial hero (table stand → phone → kitchen ticket). Transform/opacity only. */
+.lp-italic { font-family: var(--font-display-italic), var(--font-display), Georgia, serif; font-style: italic; font-weight: 600; }
+.lp-tent { animation: lp-tent-in 800ms cubic-bezier(0.16, 1, 0.3, 1) 450ms both; }
+.lp-scan { animation: lp-scan 2.6s cubic-bezier(0.45, 0, 0.55, 1) 1.3s infinite; opacity: 0; }
+.lp-kot { background-image: radial-gradient(circle at 6px 0, transparent 4px, #fff 4.5px); background-size: 12px 100%; background-position: 0 -1px; }
+.lp-blip { animation: lp-blip 1.8s ease-in-out infinite; }
+@keyframes lp-tent-in { from { opacity: 0; transform: translate3d(-14px, 18px, 0); } to { opacity: 1; transform: none; } }
+@keyframes lp-scan {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  12% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translate3d(0, 100%, 0); opacity: 0; }
+}
+@keyframes lp-blip { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .lp-tent, .lp-scan, .lp-blip { animation: none !important; }
+  .lp-scan { opacity: 0; }
 }

@@ -386,6 +386,8 @@ function MenuContent() {
   useEffect(() => {
     if (loading) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // Modern browsers run the parallax in CSS (scroll-driven animation on the compositor) — no JS per frame.
+    if (typeof CSS !== "undefined" && CSS.supports("animation-timeline: scroll()")) return;
     let raf = 0;
     const onScroll = () => {
       cancelAnimationFrame(raf);
@@ -446,11 +448,13 @@ function MenuContent() {
   }, [activeCat]);
 
   // sliding green pill behind the active tab
-  const [ink, setInk] = useState({ x: 0, w: 0 });
+  // Written straight to the DOM (no React state) so a category change re-renders the page once, not twice.
+  const inkRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const measure = () => {
       const el = tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(activeCat)}"]`);
-      if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth });
+      const ink = inkRef.current;
+      if (el && ink) { ink.style.width = `${el.offsetWidth}px`; ink.style.transform = `translate3d(${el.offsetLeft}px,0,0)`; ink.style.opacity = "1"; }
     };
     measure();
     const r = requestAnimationFrame(measure); // after Hindi font swap
@@ -706,7 +710,7 @@ function MenuContent() {
     </span>
   );
   const langSwitch = (onDark: boolean) => (
-    <div role="group" aria-label={t("language")} className={`flex h-8 items-center rounded-full p-0.5 text-[12.5px] font-semibold ${onDark ? "bg-black/35 text-white ring-1 ring-white/15 backdrop-blur-md" : "bg-white/10 text-white ring-1 ring-white/20"}`}>
+    <div role="group" aria-label={t("language")} className={`flex h-8 items-center rounded-full p-0.5 text-[12.5px] font-semibold ${onDark ? "bg-black/50 text-white ring-1 ring-white/15" : "bg-white/10 text-white ring-1 ring-white/20"}`}>
       {(["en", "hi"] as const).map((l) => (
         <button key={l} type="button" aria-pressed={lang === l} onClick={() => switchLang(l)}
           className={`h-7 rounded-full px-3 transition-colors duration-200 ${lang === l ? "bg-white text-zinc-900" : "text-white/85"}`}>
@@ -818,11 +822,12 @@ function MenuContent() {
             </div>
 
             {!searchResults && (
-              <nav ref={tabsRef} aria-label={t("sections")} className="no-scrollbar relative -mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+              <nav ref={tabsRef} aria-label={t("sections")} className="dm-tabs no-scrollbar relative -mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
                 <span
                   aria-hidden="true"
                   className="dm-tab-ink pointer-events-none absolute left-0 top-0 h-8 rounded-full bg-[#0F5132]"
-                  style={{ width: ink.w, transform: `translate3d(${ink.x}px,0,0)`, opacity: ink.w ? 1 : 0 }}
+                  ref={inkRef}
+                  style={{ width: 0, opacity: 0 }}
                 />
                 {categories.map((c) => (
                   <button

@@ -148,7 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {navOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden"
           onClick={() => setNavOpen(false)}
           aria-hidden="true"
         />
@@ -220,7 +220,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Utility top bar (desktop) */}
-        <header className="hidden items-center gap-4 border-b border-border-subtle bg-surface/80 px-6 py-3 backdrop-blur-md lg:flex">
+        <header className="hidden items-center gap-4 border-b border-border-subtle bg-surface px-6 py-3 lg:flex">
           <Link
             href={me?.role === "admin" ? "/settings" : "#"}
             className={clsx(
