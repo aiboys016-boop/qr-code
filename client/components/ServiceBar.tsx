@@ -3,23 +3,26 @@
 // DineMitra addition: one-tap service requests from the guest's table.
 import { useState } from "react";
 import { HandPlatter, GlassWater, ReceiptText, Check, Loader2 } from "lucide-react";
+import { translate, type Lang, type MsgKey } from "@/lib/menuI18n";
 
 type ReqType = "WAITER" | "WATER" | "BILL";
 
-const BUTTONS: { type: ReqType; label: string; hi: string; Icon: typeof HandPlatter; done: string }[] = [
-  { type: "WAITER", label: "Waiter", hi: "वेटर बुलाएँ", Icon: HandPlatter, done: "Waiter is coming" },
-  { type: "WATER", label: "Water", hi: "पानी", Icon: GlassWater, done: "Water is on the way" },
-  { type: "BILL", label: "Bill", hi: "बिल लाएँ", Icon: ReceiptText, done: "Bill is on the way" },
+const BUTTONS: { type: ReqType; label: MsgKey; Icon: typeof HandPlatter; done: MsgKey }[] = [
+  { type: "WAITER", label: "callWaiter", Icon: HandPlatter, done: "waiterComing" },
+  { type: "WATER", label: "water", Icon: GlassWater, done: "waterComing" },
+  { type: "BILL", label: "bill", Icon: ReceiptText, done: "billOnWay" },
 ];
 
-export function ServiceBar({ table }: { table: string }) {
+export function ServiceBar({ table, lang = "en" }: { table: string; lang?: Lang }) {
+  const t = (k: MsgKey) => translate(lang, k);
   const [busy, setBusy] = useState<ReqType | null>(null);
   const [sent, setSent] = useState<Partial<Record<ReqType, number>>>({});
-  const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
+  const [toast, setToast] = useState<{ text: string; ok: boolean; id: number } | null>(null);
 
   function show(text: string, ok = true) {
-    setToast({ text, ok });
-    window.setTimeout(() => setToast(null), 3200);
+    const id = Date.now();
+    setToast({ text, ok, id });
+    window.setTimeout(() => setToast((cur) => (cur && cur.id === id ? null : cur)), 3200);
   }
 
   async function send(type: ReqType) {
@@ -35,17 +38,18 @@ export function ServiceBar({ table }: { table: string }) {
       if (!res.ok) throw new Error(data.error || "Could not send");
       setSent((s) => ({ ...s, [type]: Date.now() }));
       const b = BUTTONS.find((x) => x.type === type)!;
-      show(data.waitSeconds ? "Already sent — staff has been notified" : b.done);
+      try { navigator.vibrate?.(12); } catch { /* not supported */ }
+      show(data.waitSeconds ? t("alreadySent") : t(b.done));
     } catch {
-      show("Network issue — please try again", false);
+      show(t("netIssue"), false);
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <section aria-label="Table service">
-      <div className="grid grid-cols-3 divide-x divide-zinc-200 overflow-hidden rounded-xl border border-zinc-200">
+    <section aria-label={t("tableService")}>
+      <div className="grid grid-cols-3 gap-2">
         {BUTTONS.map(({ type, label, Icon }) => {
           const recently = sent[type] && Date.now() - (sent[type] as number) < 45_000;
           return (
@@ -54,17 +58,26 @@ export function ServiceBar({ table }: { table: string }) {
               type="button"
               onClick={() => send(type)}
               disabled={busy !== null}
-              className={`flex h-12 items-center justify-center gap-2 text-[13px] font-semibold transition active:bg-zinc-100 ${recently ? "bg-[#0F5132]/[0.06] text-[#0F5132]" : "bg-white text-zinc-800"}`}
+              className={`dm-press flex h-[46px] items-center justify-center gap-2 rounded-xl border text-[13px] font-semibold ${recently ? "border-[#0F5132]/25 bg-[#0F5132]/[0.06] text-[#0F5132]" : "border-zinc-200/90 bg-white text-zinc-800"}`}
             >
-              {busy === type ? <Loader2 className="h-4 w-4 animate-spin" /> : recently ? <Check className="h-4 w-4" strokeWidth={2.5} /> : <Icon className="h-4 w-4 text-zinc-500" />}
-              {label}
+              {busy === type ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : recently ? (
+                <Check className="h-4 w-4" strokeWidth={2.5} />
+              ) : (
+                <Icon className="h-[17px] w-[17px] text-[#0F5132]" strokeWidth={2} />
+              )}
+              {t(label)}
             </button>
           );
         })}
       </div>
       {toast && (
-        <div role="status" className={`fixed left-1/2 top-4 z-[60] -translate-x-1/2 whitespace-nowrap rounded-xl px-4 py-2.5 text-[13.5px] font-semibold text-white shadow-lg ${toast.ok ? "bg-zinc-900" : "bg-red-600"}`}>
-          {toast.text}
+        <div key={toast.id} role="status" className="pointer-events-none fixed inset-x-0 top-4 z-[60] flex justify-center px-4">
+          <div className={`dm-drop flex items-center gap-2 rounded-full px-4 py-2.5 text-[13.5px] font-semibold text-white shadow-lg ${toast.ok ? "bg-zinc-900" : "bg-red-600"}`}>
+            {toast.ok && <Check className="h-4 w-4 text-emerald-300" strokeWidth={3} />}
+            {toast.text}
+          </div>
         </div>
       )}
     </section>

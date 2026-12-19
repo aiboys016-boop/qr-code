@@ -325,3 +325,32 @@ svg.lucide {
   .dm-rise, .dm-pop { animation: none !important; }
   .dm-img { opacity: 1; transform: none; }
 }
+
+/* DineMitra guest menu v4 — transform/opacity only */
+@keyframes dm-drop { from { opacity: 0; transform: translate3d(0, -12px, 0) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes dm-bump { 0% { transform: scale(1); } 40% { transform: scale(1.025); } 100% { transform: scale(1); } }
+@keyframes dm-ring { 0% { transform: scale(1); opacity: 0.45; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes dm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes dm-cover-in { from { transform: scale(1.08); } to { transform: scale(1); } }
+.dm-drop { animation: dm-drop 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.dm-bump { animation: dm-bump 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+.dm-ring { position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: dm-ring 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.dm-fade { animation: dm-fade 360ms ease both; }
+.dm-cover { will-change: transform; }
+.dm-cover-in { animation: dm-cover-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.dm-bar { transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1); transform-origin: left center; }
+.dm-switch-knob { transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.dm-stagger > * { animation: dm-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.dm-stagger > *:nth-child(2) { animation-delay: 50ms; }
+.dm-stagger > *:nth-child(3) { animation-delay: 100ms; }
+.dm-stagger > *:nth-child(4) { animation-delay: 150ms; }
+.dm-stagger > *:nth-child(5) { animation-delay: 200ms; }
+.dm-stagger > *:nth-child(n+6) { animation-delay: 240ms; }
+.dm-snap { scroll-snap-type: x mandatory; scroll-padding-left: 1rem; }
+.dm-snap > * { scroll-snap-align: start; }
+@media (prefers-reduced-motion: reduce) {
+  .dm-drop, .dm-bump, .dm-ring, .dm-fade, .dm-cover-in, .dm-stagger > * { animation: none !important; }
+  .dm-bar, .dm-switch-knob { transition: none !important; }
+}
+.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

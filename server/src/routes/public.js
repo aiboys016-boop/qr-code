@@ -112,6 +112,22 @@ router.get('/menu', async (req, res) => {
 
     const categories = ['All', ...new Set(products.map((p) => p.category || 'General').filter(Boolean))];
 
+    // DineMitra: "Most ordered here" — top dishes by quantity sold (bills + table orders).
+    // Real data only; empty for a brand-new restaurant (the section is then hidden).
+    let popular = [];
+    try {
+      const [billed, ordered] = await Promise.all([
+        prisma.invoiceItem.groupBy({ by: ['productId'], _sum: { quantity: true } }),
+        prisma.orderItem.groupBy({ by: ['productId'], where: { order: { status: { not: 'CANCELLED' } } }, _sum: { quantity: true } }),
+      ]);
+      const qty = new Map();
+      for (const r of [...billed, ...ordered]) qty.set(r.productId, (qty.get(r.productId) || 0) + (r._sum.quantity || 0));
+      const valid = new Set(products.map((p) => p.id));
+      popular = [...qty.entries()].filter(([id, q]) => valid.has(id) && q >= 2).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([id]) => id);
+    } catch (e) {
+      console.warn('popular dishes skipped:', e.message);
+    }
+
     const menuItems = products.map((p) => ({
       id: p.id,
       name: p.name,
@@ -129,6 +145,7 @@ router.get('/menu', async (req, res) => {
       shop: shop || { shopName: 'Menu', currencySymbol: 'Rs.' },
       categories,
       items: menuItems,
+      popular,
       // DineMitra: lets sales demo links (?for=&pid=) personalise the menu. Never true for real restaurants.
       demo: process.env.DEMO_AUTOLOGIN === '1',
     });

@@ -1,12 +1,14 @@
 "use client";
 
 // DineMitra guest menu — opened by scanning the table QR.
-// Clean, fast, one-hand mobile layout: menu → cart → details → order status.
+// One-hand mobile layout: cover → table service → most ordered → menu → cart → details → live order status.
+// English / Hindi switch, veg-only filter. Motion is transform/opacity only and respects reduced-motion.
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import QRCode from "qrcode";
-import { Search, X, Minus, Plus, ChevronRight, Check, Clock, ChefHat, BellRing, ArrowLeft, Loader2, Phone, Star, Banknote, Smartphone } from "lucide-react";
+import { Search, X, Minus, Plus, ChevronRight, Check, Clock, ChefHat, BellRing, ArrowLeft, Loader2, Phone, Star, Banknote, Smartphone, MapPin, Flame } from "lucide-react";
 import { ServiceBar } from "@/components/ServiceBar";
+import { translate, catLabel, type Lang, type MsgKey } from "@/lib/menuI18n";
 
 // ---------- helpers ----------
 const safeLS = {
@@ -19,7 +21,10 @@ const money = (n: number) =>
     ? n.toLocaleString("en-IN", { maximumFractionDigits: 0 })
     : n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const NON_VEG = /\b(chicken|mutton|egg|eggs|fish|prawns?|keema|meat|lamb|non[- ]?veg|kebab)\b/i;
+const isVeg = (name: string) => !NON_VEG.test(name);
 const slug = (s: string) => "cat-" + s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not supported */ } };
+const COVER = "/menu-cover.jpg";
 
 interface MenuItem {
   id: number;
@@ -41,46 +46,46 @@ interface PlacedOrder {
 }
 type Sheet = null | "cart" | "details" | "status";
 
-const STATUS_STEPS = [
-  { key: "NEW", label: "Order received", hint: "The kitchen has your order", Icon: Check },
-  { key: "PACKING", label: "Preparing", hint: "Your food is being cooked", Icon: ChefHat },
-  { key: "READY", label: "Ready to serve", hint: "Coming to your table", Icon: BellRing },
+const STATUS_STEPS: { key: string; label: MsgKey; hint: MsgKey; Icon: typeof Check }[] = [
+  { key: "NEW", label: "s0", hint: "s0h", Icon: Check },
+  { key: "PACKING", label: "s1", hint: "s1h", Icon: ChefHat },
+  { key: "READY", label: "s2", hint: "s2h", Icon: BellRing },
 ];
 const statusIndex = (s: string) => (s === "COLLECTED" ? 3 : Math.max(0, STATUS_STEPS.findIndex((x) => x.key === s)));
 
 // ---------- small UI pieces ----------
-function FoodMark({ name }: { name: string }) {
-  const nonVeg = NON_VEG.test(name);
-  const c = nonVeg ? "#8B2E16" : "#1B7F3B";
+function FoodMark({ veg, size = 14 }: { veg: boolean; size?: number }) {
+  const c = veg ? "#1B7F3B" : "#8B2E16";
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label={nonVeg ? "Non-vegetarian" : "Vegetarian"} className="inline-block shrink-0 align-[-2px]">
+    <svg width={size} height={size} viewBox="0 0 14 14" role="img" aria-label={veg ? "Vegetarian" : "Non-vegetarian"} className="inline-block shrink-0 align-[-2px]">
       <rect x="0.75" y="0.75" width="12.5" height="12.5" rx="2" fill="#fff" stroke={c} strokeWidth="1.5" />
-      {nonVeg ? <path d="M7 3.6 L10.4 9.8 H3.6 Z" fill={c} /> : <circle cx="7" cy="7" r="3.1" fill={c} />}
+      {veg ? <circle cx="7" cy="7" r="3.1" fill={c} /> : <path d="M7 3.6 L10.4 9.8 H3.6 Z" fill={c} />}
     </svg>
   );
 }
 
-function Stepper({ qty, onAdd, onRemove, size = "md" }: { qty: number; onAdd: () => void; onRemove: () => void; size?: "md" | "sm" }) {
+function Stepper({ qty, onAdd, onRemove, size = "md", t }: { qty: number; onAdd: () => void; onRemove: () => void; size?: "md" | "sm"; t: (k: MsgKey) => string }) {
   const h = size === "sm" ? "h-8" : "h-9";
+  const w = size === "sm" ? "w-[84px]" : "w-[92px]";
   if (qty === 0) {
     return (
       <button
         type="button"
         onClick={onAdd}
-        className={`dm-press ${h} inline-flex w-[92px] items-center justify-center gap-1 rounded-full border border-[#0F5132]/30 bg-white text-[13px] font-semibold text-[#0F5132] hover:bg-[#0F5132]/[0.05]`}
+        className={`dm-press ${h} ${w} inline-flex items-center justify-center gap-1 rounded-full border border-[#0F5132]/30 bg-white text-[13px] font-semibold text-[#0F5132] hover:bg-[#0F5132]/[0.05]`}
       >
         <Plus className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
-        Add
+        {t("add")}
       </button>
     );
   }
   return (
-    <div className={`dm-rise ${h} flex w-[92px] items-center justify-between rounded-full bg-[#0F5132] text-white shadow-[0_4px_12px_-4px_rgba(15,81,50,0.55)]`}>
-      <button type="button" aria-label="Remove one" onClick={onRemove} className="dm-press flex h-full w-8 items-center justify-center rounded-full">
+    <div className={`dm-rise ${h} ${w} flex items-center justify-between rounded-full bg-[#0F5132] text-white shadow-[0_4px_12px_-4px_rgba(15,81,50,0.55)]`}>
+      <button type="button" aria-label={t("removeOne")} onClick={onRemove} className="dm-press flex h-full w-8 items-center justify-center rounded-full">
         <Minus className="h-3.5 w-3.5" strokeWidth={2.5} />
       </button>
       <span key={qty} className="dm-pop text-[13px] font-bold tabular-nums">{qty}</span>
-      <button type="button" aria-label="Add one" onClick={onAdd} className="dm-press flex h-full w-8 items-center justify-center rounded-full">
+      <button type="button" aria-label={t("addOne")} onClick={onAdd} className="dm-press flex h-full w-8 items-center justify-center rounded-full">
         <Plus className="h-3.5 w-3.5" strokeWidth={2.5} />
       </button>
     </div>
@@ -88,13 +93,13 @@ function Stepper({ qty, onAdd, onRemove, size = "md" }: { qty: number; onAdd: ()
 }
 
 // Fades a photo in once decoded (also handles images already in cache).
-function DishImg({ src, alt, className }: { src: string; alt: string; className?: string }) {
+function DishImg({ src, alt, className, eager }: { src: string; alt: string; className?: string; eager?: boolean }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={eager ? "eager" : "lazy"}
       decoding="async"
       ref={(el) => { if (el && el.complete && el.naturalWidth) el.dataset.loaded = "1"; }}
       onLoad={(e) => { e.currentTarget.dataset.loaded = "1"; }}
@@ -137,19 +142,53 @@ function BottomSheet({ open, onClose, children, label }: { open: boolean; onClos
   );
 }
 
+// Three-part progress line used on the order banner and status sheet.
+function ProgressLine({ step, served }: { step: number; served: boolean }) {
+  return (
+    <div className="flex gap-1" aria-hidden="true">
+      {[0, 1, 2].map((i) => {
+        const filled = served || step > i ? 1 : step === i ? 0.55 : 0;
+        return (
+          <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-zinc-200">
+            <span className="dm-bar block h-full rounded-full bg-[#0F5132]" style={{ transform: `scaleX(${filled})` }} />
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function useNow(active: boolean, every = 30_000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const t = window.setInterval(() => setNow(Date.now()), every);
+    return () => window.clearInterval(t);
+  }, [active, every]);
+  return now;
+}
+
 // ---------- page ----------
 function MenuContent() {
   const params = useSearchParams();
   const table = params.get("table") || params.get("t") || "Table 1";
 
+  const [lang, setLang] = useState<Lang>("en");
+  const t = useCallback((k: MsgKey, vars?: Record<string, string | number>) => translate(lang, k, vars), [lang]);
+  const cat = useCallback((c: string) => catLabel(lang, c), [lang]);
+
   const [shop, setShop] = useState<ShopInfo>({ shopName: "" });
   const [items, setItems] = useState<MenuItem[]>([]);
+  const [popularIds, setPopularIds] = useState<number[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
 
   const [query, setQuery] = useState("");
+  const [vegOnly, setVegOnly] = useState(false);
   const [activeCat, setActiveCat] = useState<string>("");
   const [cart, setCart] = useState<Record<number, number>>({});
+  const [lastAdded, setLastAdded] = useState<number[]>([]);
   const [note, setNote] = useState("");
   const [sheet, setSheet] = useState<Sheet>(null);
   const [demoFor, setDemoFor] = useState("");
@@ -170,12 +209,24 @@ function MenuContent() {
   const [upiQr, setUpiQr] = useState("");
 
   const tabsRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const coverRef = useRef<HTMLImageElement>(null);
   const clickScrolling = useRef(false);
+
+  // language + veg preference
+  useEffect(() => {
+    const l = safeLS.get("dm_lang");
+    if (l === "hi" || l === "en") setLang(l);
+    if (safeLS.get("dm_veg") === "1") setVegOnly(true);
+  }, []);
+  useEffect(() => { document.documentElement.lang = lang === "hi" ? "hi" : "en"; }, [lang]);
+  const switchLang = (l: Lang) => { setLang(l); safeLS.set("dm_lang", l); };
+  const toggleVeg = () => setVegOnly((v) => { safeLS.set("dm_veg", v ? "0" : "1"); return !v; });
 
   // load menu
   const load = useCallback(async () => {
     setLoading(true);
-    setLoadError(null);
+    setLoadError(false);
     try {
       const res = await fetch("/api/public/menu");
       if (!res.ok) throw new Error();
@@ -190,11 +241,11 @@ function MenuContent() {
         let pid = (q.get("pid") || "").trim();
         let area = (q.get("area") || "").trim().slice(0, 60);
         // short form for QR codes: ?d=<slug> looked up in /demo-leads.json
-        const slug = (q.get("d") || "").trim().toLowerCase();
-        if (slug && /^[a-z0-9_-]{2,40}$/.test(slug)) {
+        const slugQ = (q.get("d") || "").trim().toLowerCase();
+        if (slugQ && /^[a-z0-9_-]{2,40}$/.test(slugQ)) {
           try {
             const leads = await fetch("/demo-leads.json", { cache: "no-store" }).then((r) => r.json());
-            const L = leads?.[slug];
+            const L = leads?.[slugQ];
             if (L) {
               forName = String(L.for || "").slice(0, 60);
               pid = String(L.pid || "");
@@ -214,8 +265,9 @@ function MenuContent() {
       }
       setShop(s);
       setItems(data.items || []);
+      setPopularIds(Array.isArray(data.popular) ? data.popular.filter((n: unknown) => typeof n === "number") : []);
     } catch {
-      setLoadError("We couldn't load the menu. Please check your internet and try again.");
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -239,7 +291,7 @@ function MenuContent() {
   // live order status
   useEffect(() => {
     if (!order?.pickupCode || order.status === "COLLECTED") return;
-    const t = window.setInterval(async () => {
+    const iv = window.setInterval(async () => {
       try {
         const res = await fetch(`/api/public/order/${order.pickupCode}`);
         if (!res.ok) return;
@@ -252,42 +304,70 @@ function MenuContent() {
         });
       } catch { /* offline for a moment */ }
     }, 5000);
-    return () => window.clearInterval(t);
+    return () => window.clearInterval(iv);
   }, [order?.pickupCode, order?.status]);
+
+  // gentle parallax on the cover photo
+  useEffect(() => {
+    if (loading) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const y = Math.min(window.scrollY, 320);
+        if (coverRef.current) coverRef.current.style.transform = `translate3d(0, ${y * 0.35}px, 0)`;
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => { window.removeEventListener("scroll", onScroll); cancelAnimationFrame(raf); };
+  }, [loading]);
+
+  const visibleItems = useMemo(() => (vegOnly ? items.filter((i) => isVeg(i.name)) : items), [items, vegOnly]);
 
   // categories in menu order
   const categories = useMemo(() => {
     const seen: string[] = [];
-    items.forEach((i) => { if (!seen.includes(i.category)) seen.push(i.category); });
+    visibleItems.forEach((i) => { if (!seen.includes(i.category)) seen.push(i.category); });
     return seen;
-  }, [items]);
-  useEffect(() => { if (!activeCat && categories.length) setActiveCat(categories[0]); }, [categories, activeCat]);
+  }, [visibleItems]);
+  useEffect(() => { if (categories.length && !categories.includes(activeCat)) setActiveCat(categories[0]); }, [categories, activeCat]);
 
-  const grouped = useMemo(() => categories.map((c) => ({ cat: c, list: items.filter((i) => i.category === c) })), [categories, items]);
+  const grouped = useMemo(() => categories.map((c) => ({ cat: c, list: visibleItems.filter((i) => i.category === c) })), [categories, visibleItems]);
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return null;
-    return items.filter((i) => i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q));
-  }, [items, query]);
+    return visibleItems.filter((i) => i.name.toLowerCase().includes(q) || i.category.toLowerCase().includes(q) || cat(i.category).includes(query.trim()));
+  }, [visibleItems, query, cat]);
+
+  const popular = useMemo(() => {
+    const byId = new Map(visibleItems.map((i) => [i.id, i]));
+    return popularIds.map((id) => byId.get(id)).filter((i): i is MenuItem => Boolean(i && i.available && i.image)).slice(0, 8);
+  }, [popularIds, visibleItems]);
+  const bestsellers = useMemo(() => new Set(popularIds.slice(0, 3)), [popularIds]);
+
+  const stickyOffset = () => (headerRef.current?.offsetHeight ?? 120) + 8;
 
   // scroll-spy for category tabs
   useEffect(() => {
     if (searchResults || !categories.length) return;
+    const top = stickyOffset() + 10;
     const obs = new IntersectionObserver(
       (entries) => {
         if (clickScrolling.current) return;
         const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
         if (visible[0]) setActiveCat((visible[0].target as HTMLElement).dataset.cat || "");
       },
-      { rootMargin: "-150px 0px -60% 0px" }
+      { rootMargin: `-${top}px 0px -55% 0px` }
     );
     categories.forEach((c) => { const el = document.getElementById(slug(c)); if (el) obs.observe(el); });
     return () => obs.disconnect();
   }, [categories, searchResults]);
   // keep active tab visible
   useEffect(() => {
-    const el = tabsRef.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(activeCat)}"]`);
-    el?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    const nav = tabsRef.current;
+    const el = nav?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(activeCat)}"]`);
+    if (nav && el) nav.scrollTo({ left: el.offsetLeft - nav.clientWidth / 2 + el.offsetWidth / 2, behavior: "smooth" });
   }, [activeCat]);
 
   // sliding green pill behind the active tab
@@ -298,21 +378,26 @@ function MenuContent() {
       if (el) setInk({ x: el.offsetLeft, w: el.offsetWidth });
     };
     measure();
+    const r = requestAnimationFrame(measure); // after Hindi font swap
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [activeCat, categories, searchResults]);
+    return () => { cancelAnimationFrame(r); window.removeEventListener("resize", measure); };
+  }, [activeCat, categories, searchResults, lang]);
 
   const jumpTo = (c: string) => {
     setActiveCat(c);
     const el = document.getElementById(slug(c));
     if (!el) return;
     clickScrolling.current = true;
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 142, behavior: "smooth" });
-    window.setTimeout(() => { clickScrolling.current = false; }, 700);
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - stickyOffset(), behavior: "smooth" });
+    window.setTimeout(() => { clickScrolling.current = false; }, 800);
   };
 
   // cart
-  const add = (id: number) => setCart((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
+  const add = (id: number) => {
+    buzz();
+    setCart((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
+    setLastAdded((l) => [id, ...l.filter((x) => x !== id)].slice(0, 6));
+  };
   const remove = (id: number) => setCart((c) => {
     const n = (c[id] || 0) - 1;
     const copy = { ...c };
@@ -322,6 +407,10 @@ function MenuContent() {
   const lines = useMemo(() => Object.entries(cart).map(([id, qty]) => ({ item: items.find((i) => i.id === Number(id))!, qty })).filter((l) => l.item), [cart, items]);
   const count = lines.reduce((s, l) => s + l.qty, 0);
   const total = lines.reduce((s, l) => s + l.item.price * l.qty, 0);
+  const cartThumbs = useMemo(
+    () => lastAdded.filter((id) => cart[id]).map((id) => items.find((i) => i.id === id)).filter((i): i is MenuItem => Boolean(i?.image)).slice(0, 3),
+    [lastAdded, cart, items]
+  );
   useEffect(() => { if (sheet === "cart" && count === 0) setSheet(null); }, [count, sheet]);
 
   const upiEnabled = Boolean(shop.upiId);
@@ -343,10 +432,16 @@ function MenuContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order?.pickupCode, order?.paid, order?.total, shop.upiId]);
 
+  const now = useNow(Boolean(order) && order?.status !== "COLLECTED");
+  const placedAgo = (o: PlacedOrder) => {
+    const m = Math.floor((now - new Date(o.createdAt).getTime()) / 60_000);
+    return m < 1 ? t("justNow") : t("minAgo", { n: m });
+  };
+
   async function placeOrder() {
     setFormError("");
     const cleanPhone = phone.replace(/\D/g, "").slice(-10);
-    if (phone.trim() && cleanPhone.length !== 10) { setFormError("Please enter a valid 10-digit mobile number, or leave it empty."); return; }
+    if (phone.trim() && cleanPhone.length !== 10) { setFormError(t("badPhone")); return; }
     setPlacing(true);
     try {
       const res = await fetch("/api/public/order", {
@@ -365,7 +460,7 @@ function MenuContent() {
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.order) throw new Error(data.error || "Could not place the order. Please try again.");
+      if (!res.ok || !data.order) throw new Error(data.error || t("orderFailed"));
       const placed: PlacedOrder = {
         id: data.order.id, pickupCode: data.order.pickupCode, table, customerName: data.order.customerName,
         status: data.order.status, total: data.order.total, paid: data.order.paid, paymentMethod: payMode, createdAt: data.order.createdAt,
@@ -376,10 +471,11 @@ function MenuContent() {
       safeLS.set("dm_active_order", JSON.stringify(placed));
       setOrder(placed);
       setCart({});
+      setLastAdded([]);
       setNote("");
       setSheet("status");
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : "Could not place the order. Please try again.");
+      setFormError(e instanceof Error ? e.message : t("orderFailed"));
     } finally {
       setPlacing(false);
     }
@@ -389,11 +485,11 @@ function MenuContent() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#F6F6F3]">
-        <div className="mx-auto max-w-2xl md:max-w-4xl xl:max-w-6xl px-4 pt-5">
-          <div className="h-6 w-48 animate-pulse rounded bg-zinc-100" />
-          <div className="mt-2 h-4 w-32 animate-pulse rounded bg-zinc-100" />
-          <div className="mt-5 h-10 animate-pulse rounded-xl bg-zinc-100" />
-          {[0, 1, 2, 3, 4].map((i) => (
+        <div className="h-[200px] animate-pulse bg-zinc-200 sm:h-[260px]" />
+        <div className="mx-auto max-w-2xl px-4 pt-4 md:max-w-4xl xl:max-w-6xl">
+          <div className="h-11 animate-pulse rounded-full bg-zinc-200/70" />
+          <div className="mt-4 grid grid-cols-3 gap-2">{[0, 1, 2].map((i) => <div key={i} className="h-[46px] animate-pulse rounded-xl bg-zinc-200/70" />)}</div>
+          {[0, 1, 2, 3].map((i) => (
             <div key={i} className="mt-3 flex gap-3.5 rounded-2xl border border-zinc-200/80 bg-white p-3">
               <div className="h-[112px] w-[112px] animate-pulse rounded-xl bg-zinc-100" />
               <div className="flex-1 space-y-2 pt-1"><div className="h-4 w-40 animate-pulse rounded bg-zinc-100" /><div className="h-3 w-full animate-pulse rounded bg-zinc-100" /><div className="h-4 w-16 animate-pulse rounded bg-zinc-100" /></div>
@@ -406,9 +502,9 @@ function MenuContent() {
   if (loadError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-white px-8 text-center">
-        <p className="text-base font-semibold text-zinc-900">Menu not available</p>
-        <p className="mt-1 text-sm text-zinc-500">{loadError}</p>
-        <button type="button" onClick={load} className="mt-5 h-11 rounded-xl bg-[#0F5132] px-6 text-sm font-semibold text-white">Try again</button>
+        <p className="text-base font-semibold text-zinc-900">{t("menuNA")}</p>
+        <p className="mt-1 text-sm text-zinc-500">{t("menuErr")}</p>
+        <button type="button" onClick={load} className="mt-5 h-11 rounded-xl bg-[#0F5132] px-6 text-sm font-semibold text-white">{t("tryAgain")}</button>
       </div>
     );
   }
@@ -416,6 +512,7 @@ function MenuContent() {
   const renderItem = (item: MenuItem) => {
     const qty = cart[item.id] || 0;
     const discounted = item.originalPrice > item.price;
+    const veg = isVeg(item.name);
     return (
       <li
         key={item.id}
@@ -424,7 +521,7 @@ function MenuContent() {
         {item.image && (
           <button
             type="button"
-            aria-label={`View photo of ${item.name}`}
+            aria-label={t("viewPhoto", { name: item.name })}
             onClick={() => openPreview(item)}
             className="dm-press relative h-[112px] w-[112px] shrink-0 overflow-hidden rounded-xl bg-zinc-100 sm:h-[120px] sm:w-[120px]"
           >
@@ -435,8 +532,15 @@ function MenuContent() {
           </button>
         )}
         <div className={`flex min-w-0 flex-1 flex-col ${item.available ? "" : "opacity-60"}`}>
-          <h3 className="flex items-start gap-1.5 text-[15px] font-semibold leading-snug text-zinc-900">
-            <span className="mt-[3px]"><FoodMark name={item.name} /></span>
+          <div className="flex items-center gap-2">
+            <FoodMark veg={veg} />
+            {bestsellers.has(item.id) && (
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#C2410C]">
+                <Flame className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />{t("bestseller")}
+              </span>
+            )}
+          </div>
+          <h3 className="mt-1 text-[15px] font-semibold leading-snug text-zinc-900">
             {item.image ? (
               <button type="button" onClick={() => openPreview(item)} className="text-left">{item.name}</button>
             ) : <span>{item.name}</span>}
@@ -448,9 +552,9 @@ function MenuContent() {
               {discounted && <span className="ml-1.5 text-[12px] font-normal text-zinc-400 line-through">{money(item.originalPrice)}</span>}
             </p>
             {item.available ? (
-              <Stepper qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
+              <Stepper t={t} qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
             ) : (
-              <span className="flex h-9 items-center rounded-full bg-zinc-100 px-3 text-[12px] font-semibold text-zinc-500">Sold out</span>
+              <span className="flex h-9 items-center rounded-full bg-zinc-100 px-3 text-[12px] font-semibold text-zinc-500">{t("soldOut")}</span>
             )}
           </div>
         </div>
@@ -459,6 +563,7 @@ function MenuContent() {
   };
 
   const step = order ? statusIndex(order.status) : 0;
+  const served = order?.status === "COLLECTED";
 
   return (
     <div className="min-h-screen bg-[#F6F6F3] pb-32 text-zinc-900 antialiased">
@@ -467,40 +572,78 @@ function MenuContent() {
           Demo for <span className="font-semibold text-white">{demoFor}</span> · sample menu &amp; photos
         </div>
       )}
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white">
-        <div className="mx-auto max-w-2xl md:max-w-4xl xl:max-w-6xl px-4 pt-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="truncate text-[19px] font-bold leading-tight tracking-[-0.01em]">{shop.shopName}</h1>
-              <p className="mt-0.5 truncate text-[13px] text-zinc-500">
-                {shop.address1 ? `${shop.address1} · ` : ""}Dine-in
-              </p>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span className="flex h-8 items-center gap-1.5 rounded-full bg-[#0F5132]/[0.08] px-3 text-[12px] font-semibold text-[#0F5132]"><span className="h-1.5 w-1.5 rounded-full bg-[#0F5132]" aria-hidden="true" />{table}</span>
-            </div>
-          </div>
 
-          <label className="relative mt-3 block">
-            <span className="sr-only">Search the menu</span>
+      {/* Cover */}
+      <div className="relative h-[208px] overflow-hidden bg-zinc-800 sm:h-[270px]">
+        <div className="dm-cover-in absolute inset-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img ref={coverRef} src={COVER} alt="" fetchPriority="high" className="dm-cover absolute inset-0 h-[115%] w-full object-cover object-[50%_62%]" />
+        </div>
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/20" />
+        <div className="absolute inset-x-0 top-0 mx-auto flex max-w-2xl items-center justify-between px-4 pt-3.5 md:max-w-4xl xl:max-w-6xl">
+          <span className="flex h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[12.5px] font-bold text-[#0F5132] shadow-sm">
+            <span className="relative flex h-2 w-2 text-[#0F5132]"><span className="dm-ring" /><span className="relative h-2 w-2 rounded-full bg-[#0F5132]" /></span>
+            {table}
+          </span>
+          <div role="group" aria-label="Language" className="flex h-8 items-center rounded-full bg-black/40 p-0.5 text-[12.5px] font-semibold text-white ring-1 ring-white/15 backdrop-blur-md">
+            {(["en", "hi"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={lang === l}
+                onClick={() => switchLang(l)}
+                className={`h-7 rounded-full px-3 transition-colors duration-200 ${lang === l ? "bg-white text-zinc-900" : "text-white/85"}`}
+              >
+                {l === "en" ? "English" : "हिंदी"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="absolute inset-x-0 bottom-0 mx-auto max-w-2xl px-4 pb-4 md:max-w-4xl xl:max-w-6xl">
+          <h1 className="dm-rise text-[25px] font-extrabold leading-tight tracking-[-0.02em] text-white sm:text-[30px]">{shop.shopName}</h1>
+          <p className="dm-rise mt-1 flex items-center gap-1.5 text-[13px] text-white/85" style={{ animationDelay: "80ms" }}>
+            {shop.address1 && <><MapPin className="h-3.5 w-3.5" aria-hidden="true" />{shop.address1}<span className="text-white/50">·</span></>}
+            {t("dineIn")}
+          </p>
+        </div>
+      </div>
+
+      {/* Sticky search + filters + sections */}
+      <header ref={headerRef} className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 pt-3 md:max-w-4xl xl:max-w-6xl">
+          <label className="relative block flex-1">
+            <span className="sr-only">{t("search")}</span>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search for dishes"
+              placeholder={t("search")}
               className="h-11 w-full rounded-full border border-transparent bg-zinc-100 pl-10 pr-10 text-[14px] outline-none transition-colors duration-200 focus-visible:outline-none placeholder:text-zinc-500 focus:border-[#0F5132]/40 focus:bg-white"
             />
             {query && (
-              <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-zinc-400">
+              <button type="button" aria-label={t("clearSearch")} onClick={() => setQuery("")} className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-zinc-400">
                 <X className="h-4 w-4" />
               </button>
             )}
           </label>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={vegOnly}
+            aria-label={t("vegOnlyLabel")}
+            onClick={toggleVeg}
+            className={`dm-press flex h-11 shrink-0 items-center gap-2 rounded-full border pl-3 pr-2 text-[13px] font-semibold ${vegOnly ? "border-[#1B7F3B]/40 bg-[#1B7F3B]/[0.07] text-[#1B7F3B]" : "border-zinc-200 bg-white text-zinc-700"}`}
+          >
+            <FoodMark veg />
+            {t("vegOnly")}
+            <span className={`relative h-5 w-8 rounded-full transition-colors duration-200 ${vegOnly ? "bg-[#1B7F3B]" : "bg-zinc-300"}`} aria-hidden="true">
+              <span className="dm-switch-knob absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow" style={{ transform: vegOnly ? "translateX(12px)" : "none" }} />
+            </span>
+          </button>
         </div>
 
         {!searchResults && (
-          <nav ref={tabsRef} aria-label="Menu sections" className="no-scrollbar relative mx-auto mt-3 flex max-w-2xl gap-1 overflow-x-auto px-4 pb-3 md:max-w-4xl xl:max-w-6xl">
+          <nav ref={tabsRef} aria-label={t("sections")} className="no-scrollbar relative mx-auto mt-3 flex max-w-2xl gap-1 overflow-x-auto px-4 pb-3 md:max-w-4xl xl:max-w-6xl">
             <span
               aria-hidden="true"
               className="dm-tab-ink pointer-events-none absolute left-0 top-0 h-8 rounded-full bg-[#0F5132]"
@@ -515,7 +658,7 @@ function MenuContent() {
                 onClick={() => jumpTo(c)}
                 className={`relative z-[1] h-8 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-300 ${activeCat === c ? "text-white" : "text-zinc-600 hover:text-zinc-900"}`}
               >
-                {c}
+                {cat(c)}
               </button>
             ))}
           </nav>
@@ -523,37 +666,75 @@ function MenuContent() {
         {searchResults && <div className="h-3" />}
       </header>
 
-      <main className="mx-auto max-w-2xl md:max-w-4xl xl:max-w-6xl px-4">
+      <main className="mx-auto max-w-2xl px-4 md:max-w-4xl xl:max-w-6xl">
         {order && !searchResults && (
           <button
             type="button"
             onClick={() => setSheet("status")}
-            className="mt-4 flex w-full items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left"
+            className="dm-rise mt-4 block w-full rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-[0_8px_24px_-16px_rgba(0,0,0,0.25)]"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white">
-              {order.status === "COLLECTED" ? <Check className="h-4 w-4" strokeWidth={3} /> : <Clock className="h-4 w-4" />}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-[14px] font-semibold text-zinc-900">
-                {order.status === "COLLECTED" ? "Served" : STATUS_STEPS[statusIndex(order.status)]?.label}
+            <span className="flex items-center gap-3">
+              <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${served ? "bg-[#0F5132] text-white" : "bg-amber-500 text-white"}`}>
+                {!served && <span className="dm-ring text-amber-500" aria-hidden="true" />}
+                <span className="relative">{served ? <Check className="h-4 w-4" strokeWidth={3} /> : step === 1 ? <ChefHat className="h-4 w-4" /> : step === 2 ? <BellRing className="h-4 w-4" /> : <Clock className="h-4 w-4" />}</span>
               </span>
-              <span className="block text-[12.5px] text-zinc-600">Order #{order.pickupCode} · {money(order.total)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[14.5px] font-semibold text-zinc-900">{served ? t("served") : t(STATUS_STEPS[step]?.label ?? "s0")}</span>
+                <span className="block text-[12.5px] text-zinc-500">{t("order")} #{order.pickupCode} · {money(order.total)}</span>
+              </span>
+              <span className="flex items-center text-[13px] font-semibold text-[#0F5132]">{t("track")} <ChevronRight className="h-4 w-4" /></span>
             </span>
-            <span className="flex items-center text-[13px] font-semibold text-amber-800">Track <ChevronRight className="h-4 w-4" /></span>
+            <span className="mt-3 block"><ProgressLine step={step} served={served} /></span>
           </button>
         )}
-        {!searchResults && <div className="pt-4"><ServiceBar table={table} /></div>}
+        {!searchResults && <div className="pt-4"><ServiceBar table={table} lang={lang} /></div>}
+
+        {/* Most ordered */}
+        {!searchResults && popular.length >= 3 && (
+          <section className="pt-7" aria-labelledby="dm-popular">
+            <div className="flex items-end justify-between">
+              <div>
+                <h2 id="dm-popular" className="text-[17px] font-bold tracking-[-0.01em]">{t("mostOrdered")}</h2>
+                <p className="text-[12.5px] text-zinc-500">{t("mostOrderedSub")}</p>
+              </div>
+            </div>
+            <ul className="dm-snap dm-stagger no-scrollbar -mx-4 mt-3 flex gap-3 overflow-x-auto px-4 pb-1">
+              {popular.map((item, i) => {
+                const qty = cart[item.id] || 0;
+                return (
+                  <li key={item.id} className="w-[152px] shrink-0">
+                    <button type="button" onClick={() => openPreview(item)} aria-label={t("viewPhoto", { name: item.name })} className="dm-press relative block h-[124px] w-full overflow-hidden rounded-2xl bg-zinc-200">
+                      <DishImg src={item.image!} alt={item.name} eager={i < 3} className="h-full w-full object-cover" />
+                      <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-white/95 px-1.5 text-[11.5px] font-bold text-zinc-900 shadow-sm">{i + 1}</span>
+                      {qty > 0 && <span key={qty} className="dm-pop absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#0F5132] px-1.5 text-[11.5px] font-bold text-white shadow">{qty}×</span>}
+                    </button>
+                    <p className="mt-2 flex items-start gap-1.5 text-[13.5px] font-semibold leading-snug text-zinc-900">
+                      <span className="mt-[2px]"><FoodMark veg={isVeg(item.name)} size={12} /></span>
+                      <span className="line-clamp-1">{item.name}</span>
+                    </p>
+                    <div className="mt-1.5 flex items-center justify-between gap-1">
+                      <span className="text-[14px] font-bold tabular-nums">{money(item.price)}</span>
+                      <Stepper t={t} size="sm" qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
         {searchResults ? (
           <section className="pt-2">
-            <p className="pb-3 pt-4 text-[13px] text-zinc-500">{searchResults.length} result{searchResults.length === 1 ? "" : "s"} for “{query.trim()}”</p>
-            {searchResults.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{searchResults.map(renderItem)}</ul> : <p className="py-10 text-center text-sm text-zinc-500">No dishes match. Try another word.</p>}
+            <p className="pb-3 pt-4 text-[13px] text-zinc-500">{searchResults.length === 1 ? t("result1", { q: query.trim() }) : t("results", { n: searchResults.length, q: query.trim() })}</p>
+            {searchResults.length ? <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{searchResults.map(renderItem)}</ul> : <p className="py-10 text-center text-sm text-zinc-500">{t("noMatch")}</p>}
           </section>
+        ) : grouped.length === 0 ? (
+          <p className="py-14 text-center text-sm text-zinc-500">{t("noVegHere")}</p>
         ) : (
-          grouped.map(({ cat, list }) => (
-            <section key={cat} id={slug(cat)} data-cat={cat} className="scroll-mt-40 pt-7">
+          grouped.map(({ cat: c, list }) => (
+            <section key={c} id={slug(c)} data-cat={c} className="pt-7">
               <h2 className="flex items-center gap-3 text-[17px] font-bold tracking-[-0.01em]">
-                {cat}
+                {cat(c)}
                 <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[11.5px] font-semibold text-zinc-600">{list.length}</span>
                 <span aria-hidden="true" className="h-px flex-1 bg-zinc-200" />
               </h2>
@@ -562,15 +743,15 @@ function MenuContent() {
           ))
         )}
 
-        <footer className="mt-10 border-t border-zinc-100 pt-5 text-center text-[12px] leading-relaxed text-zinc-400">
-          <p>All prices in ₹. <span className="inline-flex items-center gap-1"><FoodMark name="veg" /> Veg</span> <span className="ml-2 inline-flex items-center gap-1"><FoodMark name="chicken" /> Non-veg</span></p>
+        <footer className="mt-10 border-t border-zinc-200/70 pt-5 text-center text-[12px] leading-relaxed text-zinc-400">
+          <p>{t("pricesIn")} <span className="inline-flex items-center gap-1"><FoodMark veg /> {t("veg")}</span> <span className="ml-2 inline-flex items-center gap-1"><FoodMark veg={false} /> {t("nonVeg")}</span></p>
           {shop.phone && (
             <a href={`tel:${shop.phone}`} className="mt-2 inline-flex items-center gap-1 text-zinc-500"><Phone className="h-3 w-3" /> {shop.phone}</a>
           )}
           {shop.googleReviewUrl && (
-            <a href={shop.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 font-medium text-zinc-600"><Star className="h-3 w-3 fill-amber-500 text-amber-500" /> Rate us on Google</a>
+            <a href={shop.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center justify-center gap-1 font-medium text-zinc-600"><Star className="h-3 w-3 fill-amber-500 text-amber-500" /> {t("rateGoogle")}</a>
           )}
-          <p className="mt-2">Powered by DineMitra</p>
+          <p className="mt-2">{t("poweredBy")}</p>
         </footer>
       </main>
 
@@ -578,39 +759,54 @@ function MenuContent() {
       {count > 0 && sheet === null && (
         <div className="dm-rise fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-[#F6F6F3] via-[#F6F6F3]/90 to-transparent px-4 pb-4 pt-6">
           <button
+            key={count}
             type="button"
             onClick={() => setSheet("cart")}
-            className="mx-auto flex h-14 w-full max-w-2xl lg:max-w-lg items-center justify-between rounded-2xl bg-[#0F5132] px-4 text-white shadow-[0_12px_30px_-10px_rgba(15,81,50,0.6)] transition-transform duration-150 active:scale-[0.98]"
+            className="dm-bump mx-auto flex h-[60px] w-full max-w-2xl items-center gap-3 rounded-2xl bg-[#0F5132] pl-3 pr-4 text-white shadow-[0_12px_30px_-10px_rgba(15,81,50,0.6)] transition-transform duration-150 active:scale-[0.98] lg:max-w-lg"
           >
-            <span className="text-left">
-              <span className="block text-[12px] font-medium text-white/75">{count} item{count > 1 ? "s" : ""} added</span>
+            {cartThumbs.length > 0 && (
+              <span className="flex shrink-0 -space-x-3" aria-hidden="true">
+                {cartThumbs.map((it) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img key={it.id} src={it.image!} alt="" className="dm-pop h-9 w-9 rounded-full object-cover ring-2 ring-[#0F5132]" />
+                ))}
+              </span>
+            )}
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block text-[12px] font-medium text-white/75">{count === 1 ? t("itemsAdded", { n: 1 }) : t("itemsAddedPlural", { n: count })}</span>
               <span key={total} className="dm-pop block text-[16px] font-bold tabular-nums">{money(total)}</span>
             </span>
-            <span className="flex items-center gap-1 text-[15px] font-semibold">View order <ChevronRight className="h-4 w-4" /></span>
+            <span className="flex shrink-0 items-center gap-1 text-[15px] font-semibold">{t("viewOrder")} <ChevronRight className="h-4 w-4" /></span>
           </button>
         </div>
       )}
 
-      {/* Cart sheet */}
+      {/* Dish sheet */}
       <BottomSheet open={previewOpen} onClose={closePreview} label={preview?.name ?? "Dish"}>
         {preview && (
           <div className="overflow-y-auto">
             <div className="relative">
-              <DishImg src={preview.image ?? ""} alt={preview.name} className="aspect-[4/3] w-full bg-zinc-100 object-cover" />
-              <button type="button" aria-label="Close" onClick={closePreview} className="dm-press absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 shadow"><X className="h-4 w-4" /></button>
+              <DishImg src={preview.image ?? ""} alt={preview.name} eager className="aspect-[4/3] w-full bg-zinc-100 object-cover" />
+              <button type="button" aria-label={t("close")} onClick={closePreview} className="dm-press absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 shadow"><X className="h-4 w-4" /></button>
             </div>
             <div className="px-5 pb-6 pt-4">
-              <FoodMark name={preview.name} />
+              <div className="flex items-center gap-2 text-[12px] font-medium text-zinc-500">
+                <FoodMark veg={isVeg(preview.name)} />
+                {isVeg(preview.name) ? t("veg") : t("nonVeg")}
+                {bestsellers.has(preview.id) && (
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#C2410C]"><Flame className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />{t("bestseller")}</span>
+                )}
+              </div>
               <div className="mt-1.5 flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <h3 className="text-[18px] font-bold leading-snug text-zinc-900">{preview.name}</h3>
+                  <h3 className="text-[19px] font-bold leading-snug text-zinc-900">{preview.name}</h3>
                   <p className="mt-1 text-[15px] font-semibold tabular-nums text-zinc-800">{money(preview.price)}</p>
                 </div>
                 <div className="shrink-0 pt-1">
                   {preview.available ? (
-                    <Stepper qty={cart[preview.id] || 0} onAdd={() => add(preview.id)} onRemove={() => remove(preview.id)} />
+                    <Stepper t={t} qty={cart[preview.id] || 0} onAdd={() => add(preview.id)} onRemove={() => remove(preview.id)} />
                   ) : (
-                    <span className="text-[13px] font-semibold text-zinc-500">Sold out</span>
+                    <span className="text-[13px] font-semibold text-zinc-500">{t("soldOut")}</span>
                   )}
                 </div>
               </div>
@@ -620,91 +816,97 @@ function MenuContent() {
         )}
       </BottomSheet>
 
-      <BottomSheet open={sheet === "cart"} onClose={() => setSheet(null)} label="Your order">
+      {/* Cart sheet */}
+      <BottomSheet open={sheet === "cart"} onClose={() => setSheet(null)} label={t("yourOrder")}>
         <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4">
           <div>
-            <p className="text-[17px] font-bold">Your order</p>
+            <p className="text-[17px] font-bold">{t("yourOrder")}</p>
             <p className="text-[13px] text-zinc-500">{table} · {shop.shopName}</p>
           </div>
-          <button type="button" aria-label="Close" onClick={() => setSheet(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100"><X className="h-4 w-4" /></button>
+          <button type="button" aria-label={t("close")} onClick={() => setSheet(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100"><X className="h-4 w-4" /></button>
         </div>
         <div className="flex-1 overflow-y-auto px-5">
           <ul>
             {lines.map(({ item, qty }) => (
-              <li key={item.id} className="flex items-center gap-3 border-b border-zinc-100 py-4">
-                <FoodMark name={item.name} />
+              <li key={item.id} className="flex items-center gap-3 border-b border-zinc-100 py-3.5">
+                {item.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={item.image} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                ) : <FoodMark veg={isVeg(item.name)} />}
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[14.5px] font-medium">{item.name}</p>
+                  <p className="flex items-center gap-1.5 text-[14.5px] font-medium"><FoodMark veg={isVeg(item.name)} size={12} /><span className="truncate">{item.name}</span></p>
                   <p className="text-[13px] text-zinc-500 tabular-nums">{money(item.price)}</p>
                 </div>
-                <Stepper size="sm" qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
-                <p className="w-16 text-right text-[14px] font-semibold tabular-nums">{money(item.price * qty)}</p>
+                <Stepper t={t} size="sm" qty={qty} onAdd={() => add(item.id)} onRemove={() => remove(item.id)} />
+                <p className="w-14 text-right text-[14px] font-semibold tabular-nums">{money(item.price * qty)}</p>
               </li>
             ))}
           </ul>
           <label className="mt-4 block">
-            <span className="text-[13px] font-semibold text-zinc-700">Cooking instructions <span className="font-normal text-zinc-400">(optional)</span></span>
+            <span className="text-[13px] font-semibold text-zinc-700">{t("cookingNote")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
             <textarea
               value={note}
               onChange={(e) => setNote(e.target.value.slice(0, 200))}
               rows={2}
-              placeholder="e.g. Less spicy, no onion"
+              placeholder={t("notePh")}
               className="mt-1.5 w-full resize-none rounded-xl border border-zinc-200 px-3 py-2.5 text-[14px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500"
             />
           </label>
           <div className="my-4 rounded-xl bg-zinc-50 px-4 py-3 text-[14px]">
-            <div className="flex justify-between text-zinc-600"><span>Item total</span><span className="tabular-nums">{money(total)}</span></div>
-            <div className="mt-2 flex justify-between border-t border-zinc-200 pt-2 font-bold"><span>To pay</span><span className="tabular-nums">{money(total)}</span></div>
-            <p className="mt-1 text-[12px] text-zinc-400">Final bill with taxes is given at the counter.</p>
+            <div className="flex justify-between text-zinc-600"><span>{t("itemTotal")}</span><span className="tabular-nums">{money(total)}</span></div>
+            <div className="mt-2 flex justify-between border-t border-zinc-200 pt-2 font-bold"><span>{t("toPay")}</span><span className="tabular-nums">{money(total)}</span></div>
+            <p className="mt-1 text-[12px] text-zinc-400">{t("taxNote")}</p>
           </div>
         </div>
         <div className="border-t border-zinc-100 p-4">
-          <button type="button" onClick={() => setSheet("details")} className="h-12 w-full rounded-xl bg-[#0F5132] text-[15px] font-semibold text-white active:scale-[0.99]">
-            Continue
+          <button type="button" onClick={() => setSheet("details")} className="dm-press flex h-12 w-full items-center justify-between rounded-xl bg-[#0F5132] px-4 text-[15px] font-semibold text-white">
+            <span className="tabular-nums">{money(total)}</span>
+            <span className="flex items-center gap-1">{t("continue")} <ChevronRight className="h-4 w-4" /></span>
           </button>
         </div>
       </BottomSheet>
 
       {/* Details sheet */}
-      <BottomSheet open={sheet === "details"} onClose={() => setSheet(null)} label="Confirm order">
+      <BottomSheet open={sheet === "details"} onClose={() => setSheet(null)} label={t("confirmOrder")}>
         <div className="flex items-center gap-3 border-b border-zinc-100 px-5 py-4">
-          <button type="button" aria-label="Back" onClick={() => setSheet("cart")} className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100"><ArrowLeft className="h-4 w-4" /></button>
+          <button type="button" aria-label={t("back")} onClick={() => setSheet("cart")} className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100"><ArrowLeft className="h-4 w-4" /></button>
           <div>
-            <p className="text-[17px] font-bold">Confirm order</p>
-            <p className="text-[13px] text-zinc-500">{count} item{count > 1 ? "s" : ""} · {money(total)} · {table}</p>
+            <p className="text-[17px] font-bold">{t("confirmOrder")}</p>
+            <p className="text-[13px] text-zinc-500">{count === 1 ? t("itemsAdded", { n: 1 }) : t("itemsAddedPlural", { n: count })} · {money(total)} · {table}</p>
           </div>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
           <label className="block">
-            <span className="text-[13px] font-semibold text-zinc-700">Your name <span className="font-normal text-zinc-400">(optional)</span></span>
-            <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder="So we can call you" autoComplete="name"
+            <span className="text-[13px] font-semibold text-zinc-700">{t("yourName")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
+            <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder={t("namePh")} autoComplete="name"
               className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 px-3 text-[15px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500" />
           </label>
           <label className="block">
-            <span className="text-[13px] font-semibold text-zinc-700">Mobile number <span className="font-normal text-zinc-400">(optional)</span></span>
+            <span className="text-[13px] font-semibold text-zinc-700">{t("mobile")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
             <div className="mt-1.5 flex h-11 items-center rounded-xl border border-zinc-200 focus-within:border-zinc-400">
               <span className="border-r border-zinc-200 px-3 text-[15px] text-zinc-500">+91</span>
-              <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))} inputMode="numeric" autoComplete="tel-national" placeholder="For your bill"
+              <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))} inputMode="numeric" autoComplete="tel-national" placeholder={t("mobilePh")}
                 className="h-full w-full rounded-r-xl px-3 text-[15px] outline-none focus-visible:outline-none placeholder:text-zinc-400" />
             </div>
           </label>
 
           <fieldset>
-            <legend className="text-[13px] font-semibold text-zinc-700">Payment</legend>
+            <legend className="text-[13px] font-semibold text-zinc-700">{t("payment")}</legend>
             <div className="mt-1.5 space-y-2">
               {([
-                { v: "CASH", t: "Pay after the meal", d: "Cash, card or UPI — staff brings the bill" },
-                ...(upiEnabled ? [{ v: "UPI", t: "Pay now with UPI", d: "GPay, PhonePe, Paytm" }] : []),
+                { v: "CASH", tt: t("payAfter"), d: t("payAfterD"), Icon: Banknote },
+                ...(upiEnabled ? [{ v: "UPI", tt: t("payNow"), d: t("payNowD"), Icon: Smartphone }] : []),
               ] as const).map((o) => (
-                <label key={o.v} className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 ${payMode === o.v ? "border-[#0F5132] bg-[#0F5132]/[0.04]" : "border-zinc-200"}`}>
+                <label key={o.v} className={`dm-press flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 ${payMode === o.v ? "border-[#0F5132] bg-[#0F5132]/[0.04]" : "border-zinc-200"}`}>
                   <input type="radio" name="pay" className="sr-only" checked={payMode === o.v} onChange={() => setPayMode(o.v as "CASH" | "UPI")} />
-                  <span className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border-2 ${payMode === o.v ? "border-[#0F5132]" : "border-zinc-300"}`}>
-                    {payMode === o.v && <span className="h-2 w-2 rounded-full bg-[#0F5132]" />}
+                  <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${payMode === o.v ? "border-[#0F5132]" : "border-zinc-300"}`}>
+                    {payMode === o.v && <span className="dm-pop h-2 w-2 rounded-full bg-[#0F5132]" />}
                   </span>
-                  <span>
-                    <span className="block text-[14.5px] font-semibold">{o.t}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14.5px] font-semibold">{o.tt}</span>
                     <span className="block text-[12.5px] text-zinc-500">{o.d}</span>
                   </span>
+                  <o.Icon className={`h-5 w-5 shrink-0 ${payMode === o.v ? "text-[#0F5132]" : "text-zinc-400"}`} aria-hidden="true" />
                 </label>
               ))}
             </div>
@@ -713,38 +915,45 @@ function MenuContent() {
         </div>
         <div className="border-t border-zinc-100 p-4">
           <button type="button" disabled={placing} onClick={placeOrder}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F5132] text-[15px] font-semibold text-white disabled:opacity-70 active:scale-[0.99]">
-            {placing ? <><Loader2 className="h-4 w-4 animate-spin" /> Sending to kitchen…</> : <>Place order · {money(total)}</>}
+            className="dm-press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F5132] text-[15px] font-semibold text-white disabled:opacity-70">
+            {placing ? <><Loader2 className="h-4 w-4 animate-spin" /> {t("sending")}</> : <>{t("placeOrder")} · {money(total)}</>}
           </button>
-          <p className="mt-2 text-center text-[12px] text-zinc-400">Your order goes straight to the kitchen.</p>
+          <p className="mt-2 text-center text-[12px] text-zinc-400">{t("straightToKitchen")}</p>
         </div>
       </BottomSheet>
 
       {/* Order status sheet */}
-      <BottomSheet open={sheet === "status" && !!order} onClose={() => setSheet(null)} label="Order status">
+      <BottomSheet open={sheet === "status" && !!order} onClose={() => setSheet(null)} label={t("orderPlaced")}>
         {order && (
           <>
-            <div className="flex items-start justify-between border-b border-zinc-100 px-5 py-4">
+            <div className="flex items-start justify-between px-5 pb-1 pt-5">
               <div>
-                <p className="text-[17px] font-bold">{order.status === "COLLECTED" ? "Enjoy your meal" : "Order placed"}</p>
-                <p className="text-[13px] text-zinc-500">{order.table} · Order <span className="font-mono font-semibold text-zinc-700">#{order.pickupCode}</span></p>
+                <p className="text-[12.5px] font-medium text-zinc-500">{order.table} · {t("order")} <span className="font-mono font-semibold text-zinc-700">#{order.pickupCode}</span></p>
+                <p className="mt-0.5 text-[20px] font-bold tracking-[-0.01em]">{served ? t("enjoy") : t(STATUS_STEPS[step]?.label ?? "s0")}</p>
+                <p className="text-[13px] text-zinc-500">{served ? t("served") : `${t(STATUS_STEPS[step]?.hint ?? "s0h")} · ${placedAgo(order)}`}</p>
               </div>
-              <button type="button" aria-label="Close" onClick={() => setSheet(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-100"><X className="h-4 w-4" /></button>
+              <button type="button" aria-label={t("close")} onClick={() => setSheet(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100"><X className="h-4 w-4" /></button>
             </div>
-            <div className="flex-1 overflow-y-auto px-5 py-5">
+            <div className="px-5 pb-4 pt-3"><ProgressLine step={step} served={served} /></div>
+            <div className="flex-1 overflow-y-auto border-t border-zinc-100 px-5 py-5">
               <ol className="relative">
                 {STATUS_STEPS.map((s, i) => {
-                  const done = step > i || order.status === "COLLECTED";
-                  const current = step === i && order.status !== "COLLECTED";
+                  const done = step > i || served;
+                  const current = step === i && !served;
                   return (
                     <li key={s.key} className="relative flex gap-3 pb-5 last:pb-0">
-                      {i < STATUS_STEPS.length - 1 && <span className={`absolute left-[13px] top-7 h-[calc(100%-20px)] w-[2px] ${done ? "bg-[#0F5132]" : "bg-zinc-200"}`} />}
+                      {i < STATUS_STEPS.length - 1 && (
+                        <span className="absolute left-[13px] top-7 h-[calc(100%-20px)] w-[2px] overflow-hidden bg-zinc-200">
+                          <span className="dm-bar block h-full w-full bg-[#0F5132]" style={{ transform: done ? "none" : "scaleY(0)", transformOrigin: "top" }} />
+                        </span>
+                      )}
                       <span className={`relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${done ? "bg-[#0F5132] text-white" : current ? "bg-amber-500 text-white" : "bg-zinc-100 text-zinc-400"}`}>
-                        {done ? <Check className="h-4 w-4" strokeWidth={3} /> : <s.Icon className="h-3.5 w-3.5" />}
+                        {current && <span className="dm-ring text-amber-500" aria-hidden="true" />}
+                        <span className="relative">{done ? <Check className="h-4 w-4" strokeWidth={3} /> : <s.Icon className="h-3.5 w-3.5" />}</span>
                       </span>
                       <div className="pt-0.5">
-                        <p className={`text-[14.5px] font-semibold ${done || current ? "text-zinc-900" : "text-zinc-400"}`}>{s.label}</p>
-                        <p className="text-[12.5px] text-zinc-500">{s.hint}</p>
+                        <p className={`text-[14.5px] font-semibold ${done || current ? "text-zinc-900" : "text-zinc-400"}`}>{t(s.label)}</p>
+                        <p className="text-[12.5px] text-zinc-500">{t(s.hint)}</p>
                       </div>
                     </li>
                   );
@@ -759,23 +968,23 @@ function MenuContent() {
                       <span className="tabular-nums text-zinc-500">{money(l.price * l.quantity)}</span>
                     </div>
                   ))}
-                  <div className="mt-2 flex justify-between border-t border-zinc-100 pt-2 text-[14px] font-bold"><span>Total</span><span className="tabular-nums">{money(order.total)}</span></div>
+                  <div className="mt-2 flex justify-between border-t border-zinc-100 pt-2 text-[14px] font-bold"><span>{t("total")}</span><span className="tabular-nums">{money(order.total)}</span></div>
                 </div>
               )}
 
               {!order.paid ? (
                 <div className="mt-5 rounded-2xl border border-zinc-200 p-4">
                   <div className="flex items-baseline justify-between">
-                    <p className="text-[14.5px] font-semibold text-zinc-900">Pay your bill</p>
+                    <p className="text-[14.5px] font-semibold text-zinc-900">{t("payBill")}</p>
                     <p className="text-[15px] font-bold tabular-nums text-zinc-900">{money(order.total)}</p>
                   </div>
-                  <p className="mt-0.5 text-[12.5px] text-zinc-500">{upiEnabled ? "Pay now by UPI, or pay cash / card to the staff." : "Pay cash, card or UPI to the staff after your meal."}</p>
+                  <p className="mt-0.5 text-[12.5px] text-zinc-500">{upiEnabled ? t("payBillUpi") : t("payBillStaff")}</p>
                   {upiEnabled && (
                     <>
                       <a href={upiLink(order.total, order.pickupCode)} onClick={(e) => { if (isDemo) { e.preventDefault(); setUpiDemoNote(true); } }} className="dm-press mt-3 flex h-12 items-center justify-center gap-2 rounded-xl bg-[#0F5132] text-[14.5px] font-semibold text-white">
-                        <Smartphone className="h-4 w-4" aria-hidden="true" /> Pay {money(order.total)} by UPI
+                        <Smartphone className="h-4 w-4" aria-hidden="true" /> {t("payByUpi", { x: money(order.total) })}
                       </a>
-                      <p className="mt-1.5 text-center text-[11.5px] text-zinc-500">GPay · PhonePe · Paytm · to {shop.upiId}</p>
+                      <p className="mt-1.5 text-center text-[11.5px] text-zinc-500">GPay · PhonePe · Paytm · {shop.upiId}</p>
                       {upiDemoNote && (
                         <p role="status" className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-center text-[12px] leading-snug text-amber-900">
                           Demo only — in your real setup this button opens GPay / PhonePe / Paytm with <b>your own UPI ID</b>, and the money goes straight to your bank.
@@ -793,30 +1002,30 @@ function MenuContent() {
                     disabled={billAsked}
                     className={`dm-press mt-2.5 flex h-12 w-full items-center justify-center gap-2 rounded-xl border text-[14px] font-semibold ${billAsked ? "border-[#0F5132]/30 bg-[#0F5132]/[0.06] text-[#0F5132]" : "border-zinc-300 bg-white text-zinc-900"}`}
                   >
-                    {billAsked ? <><Check className="h-4 w-4" strokeWidth={2.5} /> Staff is bringing your bill</> : <><Banknote className="h-4 w-4" aria-hidden="true" /> Pay cash / card — call for bill</>}
+                    {billAsked ? <><Check className="h-4 w-4" strokeWidth={2.5} /> {t("billComing")}</> : <><Banknote className="h-4 w-4" aria-hidden="true" /> {t("callForBill")}</>}
                   </button>
-                  <p className="mt-2.5 text-[11.5px] leading-relaxed text-zinc-400">UPI goes straight to the restaurant&apos;s account. Show the payment screen to the staff — they confirm it on the bill.</p>
+                  <p className="mt-2.5 text-[11.5px] leading-relaxed text-zinc-400">{t("upiTrust")}</p>
                 </div>
               ) : (
-                <p className="mt-5 flex items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[#0F5132]"><Check className="h-4 w-4" strokeWidth={2.5} /> Bill paid — thank you!</p>
+                <p className="dm-rise mt-5 flex items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[#0F5132]"><Check className="h-4 w-4" strokeWidth={2.5} /> {t("billPaid")}</p>
               )}
 
-              {order.status === "COLLECTED" && shop.googleReviewUrl && (
+              {served && shop.googleReviewUrl && (
                 <div className="dm-rise mt-4 rounded-2xl bg-[#0F5132]/[0.06] p-4 text-center">
-                  <div className="flex justify-center gap-0.5 text-amber-500" aria-hidden="true">
+                  <div className="dm-stagger flex justify-center gap-0.5 text-amber-500" aria-hidden="true">
                     {[0, 1, 2, 3, 4].map((k) => <Star key={k} className="h-5 w-5 fill-current" />)}
                   </div>
-                  <p className="mt-2 text-[14.5px] font-semibold text-zinc-900">How was your meal?</p>
-                  <p className="mt-0.5 text-[12.5px] text-zinc-600">Your review on Google helps {shop.shopName} a lot.</p>
+                  <p className="mt-2 text-[14.5px] font-semibold text-zinc-900">{t("howWasMeal")}</p>
+                  <p className="mt-0.5 text-[12.5px] text-zinc-600">{t("reviewHelps", { shop: shop.shopName })}</p>
                   <a href={shop.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="dm-press mt-3 inline-flex h-11 items-center justify-center rounded-full bg-white px-5 text-[14px] font-semibold text-[#0F5132] shadow-sm ring-1 ring-[#0F5132]/20">
-                    Rate us on Google
+                    {t("rateGoogle")}
                   </a>
                 </div>
               )}
             </div>
             <div className="border-t border-zinc-100 p-4">
-              <button type="button" onClick={() => setSheet(null)} className="h-12 w-full rounded-xl border border-zinc-300 text-[15px] font-semibold text-zinc-900">
-                Add more items
+              <button type="button" onClick={() => setSheet(null)} className="dm-press h-12 w-full rounded-xl border border-zinc-300 text-[15px] font-semibold text-zinc-900">
+                {t("addMore")}
               </button>
             </div>
           </>
@@ -828,7 +1037,7 @@ function MenuContent() {
 
 export default function MenuPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+    <Suspense fallback={<div className="min-h-screen bg-[#F6F6F3]" />}>
       <MenuContent />
     </Suspense>
   );
