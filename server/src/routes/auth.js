@@ -102,7 +102,8 @@ router.post('/logout', (req, res) => {
 router.get('/me', requireAuth, async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.user.id } });
   if (!user) return res.status(401).json({ error: 'Not authenticated' });
-  res.json(publicUser(user));
+  // demo: lets the home page stay visible on the public demo instead of jumping to the dashboard
+  res.json({ ...publicUser(user), demo: process.env.DEMO_AUTOLOGIN === '1' });
 });
 
 // POST /api/auth/change-password — any logged-in user changes their own password

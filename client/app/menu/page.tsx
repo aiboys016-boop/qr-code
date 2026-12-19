@@ -5,14 +5,11 @@
 // English / Hindi switch, veg-only filter. Motion is transform/opacity only and respects reduced-motion.
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Fraunces } from "next/font/google";
+import { display } from "@/lib/fonts";
 import QRCode from "qrcode";
 import { Search, X, Minus, Plus, ChevronRight, Check, Clock, ChefHat, BellRing, ArrowLeft, Loader2, Phone, Star, Banknote, Smartphone, MapPin, Flame, ShoppingBag, Navigation } from "lucide-react";
 import { ServiceBar } from "@/components/ServiceBar";
 import { translate, catLabel, type Lang, type MsgKey } from "@/lib/menuI18n";
-
-// Display serif for the restaurant name and section titles (one weight, self-hosted by next/font, latin only).
-const display = Fraunces({ subsets: ["latin"], weight: ["600"], variable: "--font-display", display: "swap" });
 
 // ---------- helpers ----------
 const safeLS = {
@@ -213,7 +210,7 @@ function Splash({ state, shop, table, brand, initials, t, onSkip }: {
               </React.Fragment>
             )) : "\u00a0"}
           </p>
-          <span aria-hidden="true" data-in={on} className="dm-splash-rule mt-4 block h-px w-10 bg-white/55" style={d(360)} />
+          <span aria-hidden="true" data-in={on} className="dm-splash-rule mt-4 block h-px w-12 bg-[#D8B86F]" style={d(360)} />
           {shop.tagline && (
             <p data-in={on} className="dm-splash-line mt-3 max-w-[32ch] text-[14.5px] leading-snug text-white/80" style={d(430)}>{shop.tagline}</p>
           )}
@@ -616,14 +613,14 @@ function MenuContent() {
   // ---------- states ----------
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F6F6F3]">
+      <div className="min-h-screen bg-[#F7F3EC]">
         {splashEl}
         <div className="h-[200px] animate-pulse bg-zinc-200 sm:h-[260px]" />
         <div className="mx-auto max-w-2xl px-4 pt-4 md:max-w-4xl xl:max-w-6xl">
           <div className="h-11 animate-pulse rounded-full bg-zinc-200/70" />
           <div className="mt-4 grid grid-cols-3 gap-2">{[0, 1, 2].map((i) => <div key={i} className="h-[46px] animate-pulse rounded-xl bg-zinc-200/70" />)}</div>
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="mt-3 flex gap-3.5 rounded-2xl border border-zinc-200/80 bg-white p-3">
+            <div key={i} className="mt-3 flex gap-3.5 rounded-2xl border border-[#E7DFD0] bg-white p-3">
               <div className="h-[112px] w-[112px] animate-pulse rounded-xl bg-zinc-100" />
               <div className="flex-1 space-y-2 pt-1"><div className="h-4 w-40 animate-pulse rounded bg-zinc-100" /><div className="h-3 w-full animate-pulse rounded bg-zinc-100" /><div className="h-4 w-16 animate-pulse rounded bg-zinc-100" /></div>
             </div>
@@ -654,13 +651,13 @@ function MenuContent() {
     return (
       <li
         key={item.id}
-        className={`dm-sr flex gap-4 rounded-2xl border bg-white p-3.5 transition-[border-color,box-shadow] duration-200 sm:p-4 ${qty ? "border-[#0F5132]/35 shadow-[0_6px_20px_-12px_rgba(15,81,50,0.45)]" : "border-zinc-200/80 hover:border-zinc-300"}`}
+        className={`dm-sr flex gap-4 rounded-2xl border bg-white p-3.5 transition-[border-color,box-shadow] duration-200 sm:p-4 ${qty ? "border-[#0F5132]/35 shadow-[0_6px_20px_-12px_rgba(15,81,50,0.45)]" : "border-[#E7DFD0] hover:border-zinc-300"}`}
       >
         <div className={`flex min-w-0 flex-1 flex-col ${item.available ? "" : "opacity-60"}`}>
           <div className="flex items-center gap-2">
             <FoodMark veg={veg} />
             {bestsellers.has(item.id) && (
-              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#C2410C]">
+              <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#A26A1C]">
                 <Flame className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />{t("bestseller")}
               </span>
             )}
@@ -738,7 +735,7 @@ function MenuContent() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F6F3] pb-32 text-zinc-900 antialiased lg:pb-16">
+    <div className="min-h-screen bg-[#F7F3EC] pb-32 text-zinc-900 antialiased lg:pb-16">
       {splashEl}
       {demoFor && (
         <div className="bg-zinc-900 px-4 py-1.5 text-center text-[11.5px] font-medium text-white/85">
@@ -768,7 +765,8 @@ function MenuContent() {
             </div>
             <div className="min-w-0 flex-1">
               <h1 className="dm-display text-[30px] leading-[1.05] [text-wrap:balance] sm:text-[42px] lg:text-[48px]">{shop.shopName}</h1>
-              {shop.tagline && <p className="mt-1.5 line-clamp-2 text-[14px] leading-snug text-white/85 sm:text-[15.5px]">{shop.tagline}</p>}
+              <span aria-hidden="true" className="mt-2.5 block h-px w-12 bg-[#D8B86F]" />
+              {shop.tagline && <p className="mt-2 line-clamp-2 text-[14px] leading-snug text-white/85 sm:text-[15.5px]">{shop.tagline}</p>}
               <p className="mt-1.5 flex min-w-0 items-center gap-1 text-[12.5px] text-white/70 sm:text-[13.5px]">
                 {shop.address1 && <><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{shop.address1}</span><span className="text-white/40">·</span></>}
                 <span className="shrink-0">{t("dineIn")}</span>
@@ -781,12 +779,12 @@ function MenuContent() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
         <div className={`min-w-0 ${splash === "on" ? "" : "dm-reveal"}`}>
           {/* Table service — floats over the bottom edge of the hero */}
-          <section aria-label={t("dineIn")} className="relative z-10 -mt-7 overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-[0_14px_36px_-22px_rgba(0,0,0,0.45)]">
+          <section aria-label={t("dineIn")} className="relative z-10 -mt-7 overflow-hidden rounded-2xl border border-[#E7DFD0] bg-white shadow-[0_14px_36px_-22px_rgba(0,0,0,0.45)]">
             <ServiceBar table={table} lang={lang} variant="inline" />
           </section>
 
           {/* Sticky search + filter + sections */}
-          <header ref={headerRef} className="sticky top-0 z-30 -mx-4 border-b border-zinc-200/70 bg-[#F6F6F3] px-4 pt-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+          <header ref={headerRef} className="sticky top-0 z-30 -mx-4 border-b border-[#E7DFD0] bg-[#F7F3EC] px-4 pt-3 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
             <div className="flex items-center gap-2">
               <label className="relative block flex-1">
                 <span className="sr-only">{t("search")}</span>
@@ -795,7 +793,7 @@ function MenuContent() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder={t("search")}
-                  className="h-11 w-full rounded-full border border-zinc-200/80 bg-white pl-10 pr-10 text-[14px] outline-none transition-colors duration-200 focus-visible:outline-none placeholder:text-zinc-500 focus:border-[#0F5132]/45"
+                  className="h-11 w-full rounded-full border border-[#E7DFD0] bg-white pl-10 pr-10 text-[14px] outline-none transition-colors duration-200 focus-visible:outline-none placeholder:text-zinc-500 focus:border-[#0F5132]/45"
                 />
                 {query && (
                   <button type="button" aria-label={t("clearSearch")} onClick={() => setQuery("")} className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center text-zinc-400">
@@ -809,7 +807,7 @@ function MenuContent() {
                 aria-checked={vegOnly}
                 aria-label={t("vegOnlyLabel")}
                 onClick={toggleVeg}
-                className={`dm-press flex h-11 shrink-0 items-center gap-2 rounded-full border pl-3 pr-2 text-[13px] font-semibold ${vegOnly ? "border-[#1B7F3B]/40 bg-[#1B7F3B]/[0.07] text-[#1B7F3B]" : "border-zinc-200/80 bg-white text-zinc-700"}`}
+                className={`dm-press flex h-11 shrink-0 items-center gap-2 rounded-full border pl-3 pr-2 text-[13px] font-semibold ${vegOnly ? "border-[#1B7F3B]/40 bg-[#1B7F3B]/[0.07] text-[#1B7F3B]" : "border-[#E7DFD0] bg-white text-zinc-700"}`}
               >
                 <FoodMark veg />
                 {t("vegOnly")}
@@ -848,7 +846,7 @@ function MenuContent() {
               <button
                 type="button"
                 onClick={() => setSheet("status")}
-                className="dm-rise mt-4 block w-full rounded-2xl border border-zinc-200/80 bg-white p-3.5 text-left shadow-[0_8px_24px_-16px_rgba(0,0,0,0.25)]"
+                className="dm-rise mt-4 block w-full rounded-2xl border border-[#E7DFD0] bg-white p-3.5 text-left shadow-[0_8px_24px_-16px_rgba(0,0,0,0.25)]"
               >
                 <span className="flex items-center gap-3">
                   <span className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${served ? "bg-[#0F5132] text-white" : "bg-amber-500 text-white"}`}>
@@ -877,7 +875,7 @@ function MenuContent() {
                       <li key={item.id} className="w-[148px] shrink-0 sm:w-[160px]">
                         <button type="button" onClick={() => openPreview(item)} aria-label={t("viewPhoto", { name: item.name })} className="dm-press relative block aspect-[6/5] w-full overflow-hidden rounded-2xl bg-zinc-200">
                           <DishImg src={item.image!} alt={item.name} eager={i < 3} className="h-full w-full object-cover" />
-                          <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-white/95 px-1.5 text-[11.5px] font-bold text-zinc-900 shadow-sm">{i + 1}</span>
+                          <span className="absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#FFFDF8]/95 px-1.5 font-[family-name:var(--font-display)] text-[13px] font-semibold text-[#8A6424] shadow-sm">{i + 1}</span>
                           {qty > 0 && <span key={qty} className="dm-pop absolute right-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#0F5132] px-1.5 text-[11.5px] font-bold text-white shadow">{qty}×</span>}
                         </button>
                         <p className="mt-2 flex items-start gap-1.5 text-[13.5px] font-semibold leading-snug text-zinc-900">
@@ -907,8 +905,8 @@ function MenuContent() {
                 <section key={c} id={slug(c)} data-cat={c} className="pt-9">
                   <h2 className="flex items-center gap-3">
                     <span className="dm-display text-[22px] leading-tight sm:text-[24px]">{cat(c)}</span>
-                    <span className="rounded-full bg-zinc-200/70 px-2 py-0.5 text-[11.5px] font-semibold text-zinc-600">{list.length}</span>
-                    <span aria-hidden="true" className="h-px flex-1 bg-zinc-200" />
+                    <span className="rounded-full bg-[#EFE5D2] px-2 py-0.5 text-[11.5px] font-semibold text-[#7A6440]">{list.length}</span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-gradient-to-r from-[#D9C59D] to-transparent" />
                   </h2>
                   <ul className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">{list.map(renderItem)}</ul>
                 </section>
@@ -917,7 +915,7 @@ function MenuContent() {
 
             {/* Visit us — the restaurant's own contact block, like the footer of a proper website */}
             <footer className="mt-12">
-              <div className="rounded-2xl border border-zinc-200/70 bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-5">
+              <div className="rounded-2xl border border-[#E7DFD0] bg-white p-4 sm:flex sm:items-center sm:justify-between sm:gap-6 sm:p-5">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#0F5132] text-[16px] font-bold text-white ring-1 ring-black/5">
                     {shop.logoImage ? (
@@ -933,12 +931,12 @@ function MenuContent() {
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-2 sm:mt-0 sm:flex sm:shrink-0">
                   {shop.phone && (
-                    <a href={`tel:${shop.phone}`} className="dm-press inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">
+                    <a href={`tel:${shop.phone}`} className="dm-press inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-[#E7DFD0] px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">
                       <Phone className="h-3.5 w-3.5" aria-hidden="true" /> {t("callUs")}
                     </a>
                   )}
                   {shop.address1 && (
-                    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${shop.shopName}, ${shop.address1}`)}`} target="_blank" rel="noopener noreferrer" className="dm-press inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-zinc-200 px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">
+                    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${shop.shopName}, ${shop.address1}`)}`} target="_blank" rel="noopener noreferrer" className="dm-press inline-flex h-10 items-center justify-center gap-1.5 rounded-full border border-[#E7DFD0] px-4 text-[13px] font-semibold text-zinc-800 hover:bg-zinc-50">
                       <Navigation className="h-3.5 w-3.5" aria-hidden="true" /> {t("directions")}
                     </a>
                   )}
@@ -959,7 +957,7 @@ function MenuContent() {
 
         {/* Desktop / tablet-landscape: order panel always visible */}
         <aside className="hidden lg:block" aria-label={t("yourOrder")}>
-          <div className="sticky top-4 z-10 -mt-7 flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-2xl border border-zinc-200/70 bg-white shadow-[0_14px_36px_-24px_rgba(0,0,0,0.35)]">
+          <div className="sticky top-4 z-10 -mt-7 flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden rounded-2xl border border-[#E7DFD0] bg-white shadow-[0_14px_36px_-24px_rgba(0,0,0,0.35)]">
             <div className="flex items-baseline justify-between border-b border-zinc-100 px-5 py-4">
               <p className="text-[16px] font-bold">{t("yourOrder")}</p>
               <p className="text-[12.5px] text-zinc-500">{table}</p>
@@ -977,7 +975,7 @@ function MenuContent() {
                   <label className="mt-3 block pb-4">
                     <span className="text-[12.5px] font-semibold text-zinc-700">{t("cookingNote")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
                     <textarea value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} rows={2} placeholder={t("notePh")}
-                      className="mt-1.5 w-full resize-none rounded-xl border border-zinc-200 px-3 py-2 text-[13.5px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500" />
+                      className="mt-1.5 w-full resize-none rounded-xl border border-[#E7DFD0] px-3 py-2 text-[13.5px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500" />
                   </label>
                 </div>
                 <div className="border-t border-zinc-100 p-4">
@@ -1032,7 +1030,7 @@ function MenuContent() {
                 <FoodMark veg={isVeg(preview.name)} />
                 {isVeg(preview.name) ? t("veg") : t("nonVeg")}
                 {bestsellers.has(preview.id) && (
-                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#C2410C]"><Flame className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />{t("bestseller")}</span>
+                  <span className="inline-flex items-center gap-0.5 font-semibold text-[#A26A1C]"><Flame className="h-3 w-3" strokeWidth={2.5} aria-hidden="true" />{t("bestseller")}</span>
                 )}
               </div>
               <div className="mt-1.5 flex items-start justify-between gap-4">
@@ -1072,12 +1070,12 @@ function MenuContent() {
               onChange={(e) => setNote(e.target.value.slice(0, 200))}
               rows={2}
               placeholder={t("notePh")}
-              className="mt-1.5 w-full resize-none rounded-xl border border-zinc-200 px-3 py-2.5 text-[14px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500"
+              className="mt-1.5 w-full resize-none rounded-xl border border-[#E7DFD0] px-3 py-2.5 text-[14px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500"
             />
           </label>
           <div className="my-4 rounded-xl bg-zinc-50 px-4 py-3 text-[14px]">
             <div className="flex justify-between text-zinc-600"><span>{t("itemTotal")}</span><span className="tabular-nums">{money(total)}</span></div>
-            <div className="mt-2 flex justify-between border-t border-zinc-200 pt-2 font-bold"><span>{t("toPay")}</span><span className="tabular-nums">{money(total)}</span></div>
+            <div className="mt-2 flex justify-between border-t border-[#E7DFD0] pt-2 font-bold"><span>{t("toPay")}</span><span className="tabular-nums">{money(total)}</span></div>
             <p className="mt-1 text-[12px] text-zinc-400">{t("taxNote")}</p>
           </div>
         </div>
@@ -1102,12 +1100,12 @@ function MenuContent() {
           <label className="block">
             <span className="text-[13px] font-semibold text-zinc-700">{t("yourName")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
             <input value={name} onChange={(e) => setName(e.target.value.slice(0, 60))} placeholder={t("namePh")} autoComplete="name"
-              className="mt-1.5 h-11 w-full rounded-xl border border-zinc-200 px-3 text-[15px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500" />
+              className="mt-1.5 h-11 w-full rounded-xl border border-[#E7DFD0] px-3 text-[15px] outline-none focus-visible:outline-none placeholder:text-zinc-400 focus:border-zinc-500" />
           </label>
           <label className="block">
             <span className="text-[13px] font-semibold text-zinc-700">{t("mobile")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
-            <div className="mt-1.5 flex h-11 items-center rounded-xl border border-zinc-200 focus-within:border-zinc-400">
-              <span className="border-r border-zinc-200 px-3 text-[15px] text-zinc-500">+91</span>
+            <div className="mt-1.5 flex h-11 items-center rounded-xl border border-[#E7DFD0] focus-within:border-zinc-400">
+              <span className="border-r border-[#E7DFD0] px-3 text-[15px] text-zinc-500">+91</span>
               <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))} inputMode="numeric" autoComplete="tel-national" placeholder={t("mobilePh")}
                 className="h-full w-full rounded-r-xl px-3 text-[15px] outline-none focus-visible:outline-none placeholder:text-zinc-400" />
             </div>
@@ -1120,7 +1118,7 @@ function MenuContent() {
                 { v: "CASH", tt: t("payAfter"), d: t("payAfterD"), Icon: Banknote },
                 ...(upiEnabled ? [{ v: "UPI", tt: t("payNow"), d: t("payNowD"), Icon: Smartphone }] : []),
               ] as const).map((o) => (
-                <label key={o.v} className={`dm-press flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 ${payMode === o.v ? "border-[#0F5132] bg-[#0F5132]/[0.04]" : "border-zinc-200"}`}>
+                <label key={o.v} className={`dm-press flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 ${payMode === o.v ? "border-[#0F5132] bg-[#0F5132]/[0.04]" : "border-[#E7DFD0]"}`}>
                   <input type="radio" name="pay" className="sr-only" checked={payMode === o.v} onChange={() => setPayMode(o.v as "CASH" | "UPI")} />
                   <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border-2 ${payMode === o.v ? "border-[#0F5132]" : "border-zinc-300"}`}>
                     {payMode === o.v && <span className="dm-pop h-2 w-2 rounded-full bg-[#0F5132]" />}
@@ -1184,7 +1182,7 @@ function MenuContent() {
               </ol>
 
               {order.lines && order.lines.length > 0 && (
-                <div className="mt-5 rounded-xl border border-zinc-200 px-4 py-3">
+                <div className="mt-5 rounded-xl border border-[#E7DFD0] px-4 py-3">
                   {order.lines.map((l) => (
                     <div key={l.name} className="flex justify-between py-1 text-[13.5px]">
                       <span className="text-zinc-700">{l.quantity} × {l.name}</span>
@@ -1196,7 +1194,7 @@ function MenuContent() {
               )}
 
               {!order.paid ? (
-                <div className="mt-5 rounded-2xl border border-zinc-200 p-4">
+                <div className="mt-5 rounded-2xl border border-[#E7DFD0] p-4">
                   <div className="flex items-baseline justify-between">
                     <p className="text-[14.5px] font-semibold text-zinc-900">{t("payBill")}</p>
                     <p className="text-[15px] font-bold tabular-nums text-zinc-900">{money(order.total)}</p>

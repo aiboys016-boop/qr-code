@@ -9,7 +9,8 @@ export function HomeAuthRedirect() {
   const { data: me, isSuccess } = useMe();
 
   useEffect(() => {
-    if (isSuccess && me) {
+    // On the public demo everyone is auto-signed-in, so keep the home page visible there.
+    if (isSuccess && me && !(me as { demo?: boolean }).demo) {
       router.replace("/dashboard");
     }
   }, [isSuccess, me, router]);

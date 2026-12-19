@@ -1,245 +1,219 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import {
-  WifiOff,
-  Lock,
-  Receipt,
-  ScanBarcode,
-  Users,
-  GitFork,
-  ChevronDown,
-} from "lucide-react";
+import { ArrowRight, Check, QrCode, UtensilsCrossed, ChefHat, MessageCircle } from "lucide-react";
 import { BrandFooter } from "@/components/BrandFooter";
 import { HomeAuthRedirect } from "@/components/HomeAuthRedirect";
-import { QuickstartCommand } from "@/components/QuickstartCommand";
-import { ReceiptHero } from "@/components/ReceiptHero";
+import { display } from "@/lib/fonts";
 
-const title = "Free POS Software – Offline, Open Source, No Subscription";
+const title = "DineMitra — QR menu & table ordering for restaurants";
 const description =
-  "nodedr-pos is free, open-source point-of-sale software for small retail shops. Runs fully offline, self-hosted on your own machine, no subscription or per-sale fees, with GST-ready billing for India.";
+  "Guests scan the QR on their table, see your dishes with photos in Hindi or English, and order or call a waiter from their phone. Orders reach the kitchen and counter live.";
 
 export const metadata: Metadata = {
-  title,
+  title: { absolute: title },
   description,
   alternates: { canonical: "/" },
   openGraph: { title, description, url: "/" },
   twitter: { title, description },
 };
 
-const GITHUB_URL = "https://github.com/Raktim94/nodedr-pos";
+// Optional sales WhatsApp number (digits with country code, e.g. 919876543210). Hidden when not set.
+const WHATSAPP = (process.env.NEXT_PUBLIC_CONTACT_WHATSAPP || "").replace(/\D/g, "");
+const WA_LINK = WHATSAPP
+  ? `https://wa.me/${WHATSAPP}?text=${encodeURIComponent("Hi, I would like DineMitra for my restaurant.")}`
+  : "";
+const GUEST_MENU = "/menu?table=Table%201";
 
-const FEATURES = [
-  {
-    icon: WifiOff,
-    title: "Works fully offline",
-    body: "Sales, inventory, and receipt printing all run on your own machine via Docker or CasaOS — no internet connection needed to make a sale.",
-  },
-  {
-    icon: Lock,
-    title: "Self-hosted, your data stays put",
-    body: "There's no cloud account and nothing to sync. Sales and customer data live in a local database on hardware you control.",
-  },
-  {
-    icon: Receipt,
-    title: "GST-ready billing for India",
-    body: "GST-inclusive MRP pricing, per-product HSN/SAC codes, and CGST/SGST breakup on every printed or PDF receipt.",
-  },
-  {
-    icon: ScanBarcode,
-    title: "Barcode scanning & labels",
-    body: "Scan-to-checkout with a USB barcode scanner, plus a built-in generator for printing labels on items that don't have one yet.",
-  },
-  {
-    icon: Users,
-    title: "Customers, dues & loyalty",
-    body: "Track customer dues, store credit, and a points-based loyalty program without a third-party CRM subscription.",
-  },
-  {
-    icon: GitFork,
-    title: "Open source, AGPL-3.0-licensed",
-    body: "The full source is public on GitHub. Audit exactly how pricing, auth, and receipts work — no closed-source vendor lock-in.",
-  },
+const STEPS = [
+  { n: "01", icon: QrCode, title: "Guest scans the table QR", body: "The menu opens in the phone's browser — no app, no sign-up." },
+  { n: "02", icon: UtensilsCrossed, title: "Orders from their seat", body: "Photos, Hindi or English, veg filter. Call the waiter, ask for water or the bill." },
+  { n: "03", icon: ChefHat, title: "Kitchen sees it instantly", body: "The order lands on the kitchen board with the table number. Bill it in one tap." },
 ];
 
-const COMPARISON_ROWS: [string, string, string][] = [
-  ["Monthly subscription", "None — free forever", "Common, per terminal/location"],
-  ["Works without internet", "Yes, fully offline", "Usually requires a live connection"],
-  ["Where your data lives", "On your own machine", "Vendor's cloud servers"],
-  ["Source code", "Open source (AGPL-3.0), auditable", "Closed source"],
-  ["GST-inclusive Indian pricing", "Built in by default", "Varies, often an add-on"],
+const OWNER_POINTS = [
+  "Live kitchen board — new, cooking, ready, served",
+  "Waiter, water and bill requests with the table number",
+  "Your own dishes, prices, photos, logo and cover — change them any time",
+  "Cash and UPI billing, daily sales and best-selling dishes",
 ];
 
-const FAQS = [
-  {
-    q: "Is nodedr-pos really free, with no subscription or hidden fees?",
-    a: "Yes. It's AGPL-3.0-licensed and open source — no subscription, no per-transaction fee, and no paid tier. You self-host it on hardware you already own or a low-cost VPS, so there's no ongoing software cost.",
-  },
-  {
-    q: "Does this free POS software work without internet?",
-    a: "Yes. nodedr-pos runs entirely offline once installed. The app and its database run locally via Docker Compose or CasaOS, so checkout and receipt printing keep working with no internet connection.",
-  },
-  {
-    q: "Is open-source POS software safe for handling sales and customer data?",
-    a: "Your data never leaves your premises unless you choose to host it elsewhere yourself. Because the code is open source, you (or anyone) can audit exactly how it handles passwords, pricing, and customer records, rather than trusting a closed-source cloud vendor.",
-  },
-  {
-    q: "Does nodedr-pos support GST billing for Indian retailers?",
-    a: "Yes. Pricing is GST-inclusive by default, matching India's Legal Metrology MRP rules, with per-product HSN/SAC codes and a CGST/SGST breakup shown on every receipt.",
-  },
-  {
-    q: "What do I need to run this free POS system?",
-    a: "Any machine that can run Docker Compose (Windows, Linux, Mac), a CasaOS/ZimaOS box, or the macOS app. A USB barcode scanner and ESC/POS thermal printer are supported but optional.",
-  },
+const PHONE_SHOTS = [
+  { src: "/landing/menu-1.webp", alt: "Guest menu: restaurant name over its own photo, table service buttons and most ordered dishes" },
+  { src: "/landing/menu-2.webp", alt: "Dishes with photos, prices and Add buttons" },
+  { src: "/landing/menu-3.webp", alt: "Guest's order with quantities and the total" },
 ];
-
-const faqSchema = {
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: FAQS.map((f) => ({
-    "@type": "Question",
-    name: f.q,
-    acceptedAnswer: { "@type": "Answer", text: f.a },
-  })),
-};
 
 export default function HomePage() {
   return (
-    <>
+    <div className={`${display.variable} lp min-h-screen bg-[#F7F3EC] text-[#1B2620] antialiased`}>
       <HomeAuthRedirect />
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }}
-      />
-      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-20 px-4 py-12 sm:py-16">
-        <section className="flex flex-col items-center gap-10 lg:flex-row lg:items-center lg:gap-14">
-          <div className="flex flex-col items-center gap-6 text-center lg:items-start lg:text-left">
-            <h1 className="max-w-xl text-3xl font-bold tracking-tight text-foreground sm:text-5xl">
-              Free POS software that works completely offline
-            </h1>
-            <p className="max-w-lg text-balance text-base text-foreground/70 sm:text-lg">
-              nodedr-pos is open-source point-of-sale and inventory software for small retail
-              shops. Self-hosted on your own machine, with no subscription, no per-sale fee, and
-              no internet connection required to make a sale.
+
+      {/* Header */}
+      <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
+        <Link href="/" className="flex items-center gap-2.5" aria-label="DineMitra home">
+          <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#0F5132] text-[15px] text-[#F3E3BF] lp-serif">D</span>
+          <span className="lp-serif text-[21px] tracking-[-0.01em]">DineMitra</span>
+        </Link>
+        <nav className="flex items-center gap-1 text-[14px] font-medium sm:gap-2">
+          <a href="#how" className="hidden rounded-full px-3 py-2 text-[#4B5450] hover:text-[#1B2620] md:block">How it works</a>
+          <a href="#owners" className="hidden rounded-full px-3 py-2 text-[#4B5450] hover:text-[#1B2620] md:block">For owners</a>
+          <Link href="/dashboard" className="ml-1 rounded-full border border-[#1B2620]/15 px-4 py-2 font-semibold hover:border-[#1B2620]/35">
+            Owner login
+          </Link>
+        </nav>
+      </header>
+
+      <main>
+        {/* Hero */}
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-8 sm:px-8 md:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-10 lg:pb-24">
+          <div className="lp-in">
+            <p className="flex items-center gap-3 text-[11.5px] font-semibold uppercase tracking-[0.18em] text-[#9A7330]">
+              <span className="h-px w-8 bg-[#C9A55E]" aria-hidden="true" />
+              QR menu · Table ordering · Billing
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+            <h1 className="lp-serif mt-5 max-w-[15ch] text-[40px] leading-[1.04] tracking-[-0.02em] [text-wrap:balance] sm:text-[54px] lg:text-[60px]">
+              Your menu on every table. Every order, straight to the kitchen.
+            </h1>
+            <p className="mt-6 max-w-[52ch] text-[16.5px] leading-[1.65] text-[#4B5450] sm:text-[18px]">
+              Guests scan the QR on their table, browse your dishes with photos in Hindi or English, and order or call a
+              waiter from their own phone. No app to install, no waiting for a menu card.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Link
-                href="/onboarding"
-                className="inline-flex items-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-brand-foreground shadow-sm transition-all hover:-translate-y-px hover:opacity-90 hover:shadow-lg hover:shadow-brand/20"
+                href={GUEST_MENU}
+                className="lp-btn inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#0F5132] px-6 text-[15px] font-semibold text-white shadow-[0_10px_24px_-12px_rgba(15,81,50,0.8)] hover:bg-[#0C4329]"
               >
-                Get started — free
+                Open the guest menu <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
-                href="/login"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-muted px-5 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-border"
+                href="/orders"
+                className="lp-btn inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[#1B2620]/15 bg-[#FFFDF8] px-6 text-[15px] font-semibold hover:border-[#1B2620]/35"
               >
-                Sign in
+                See the kitchen board
               </Link>
             </div>
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-sm text-foreground/60 underline-offset-2 hover:text-foreground hover:underline"
-            >
-              <GitFork className="h-3.5 w-3.5" aria-hidden="true" />
-              View source on GitHub
-            </a>
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] text-[#4B5450]">
+              {["No app for guests", "Hindi & English", "Works on any phone"].map((x) => (
+                <li key={x} className="flex items-center gap-2">
+                  <Check className="h-4 w-4 text-[#0F5132]" strokeWidth={2.5} aria-hidden="true" />
+                  {x}
+                </li>
+              ))}
+            </ul>
           </div>
-          <div className="flex w-full justify-center lg:w-auto lg:justify-end">
-            <ReceiptHero />
-          </div>
-        </section>
 
-        <section aria-labelledby="features-heading" className="flex flex-col gap-6">
-          <h2 id="features-heading" className="text-xl font-semibold text-foreground">
-            Why small shops choose it
-          </h2>
-          <div className="grid grid-cols-1 gap-x-8 divide-y divide-border rounded-xl border border-border sm:grid-cols-2 sm:divide-y-0">
-            {FEATURES.map(({ icon: Icon, title: t, body }, i) => (
-              <div
-                key={t}
-                className={`flex gap-4 px-5 py-5 ${i % 2 === 0 ? "sm:border-r sm:border-border" : ""} ${i >= 2 ? "sm:border-t sm:border-border" : ""}`}
-              >
-                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" />
-                <div>
-                  <h3 className="font-semibold text-foreground">{t}</h3>
-                  <p className="mt-1 text-sm text-foreground/70">{body}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section aria-labelledby="compare-heading" className="flex flex-col gap-6">
-          <h2 id="compare-heading" className="text-xl font-semibold text-foreground">
-            nodedr-pos vs. typical cloud POS software
-          </h2>
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full min-w-[480px] border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b-2 border-border">
-                  <th className="px-4 py-3 font-semibold text-foreground/70">&nbsp;</th>
-                  <th className="px-4 py-3 font-semibold text-foreground">nodedr-pos</th>
-                  <th className="px-4 py-3 font-semibold text-foreground/70">Typical cloud POS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {COMPARISON_ROWS.map(([label, ours, theirs]) => (
-                  <tr key={label} className="border-b border-border last:border-0">
-                    <th scope="row" className="px-4 py-3 font-medium text-foreground/70">{label}</th>
-                    <td className="px-4 py-3 text-foreground">{ours}</td>
-                    <td className="px-4 py-3 text-foreground/60">{theirs}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section aria-labelledby="faq-heading" className="flex flex-col gap-6">
-          <h2 id="faq-heading" className="text-xl font-semibold text-foreground">
-            Frequently asked questions
-          </h2>
-          <div className="divide-y divide-border rounded-xl border border-border">
-            {FAQS.map((f) => (
-              <details key={f.q} className="faq-row group px-5 py-4">
-                <summary className="flex cursor-pointer items-center justify-between gap-4 font-medium text-foreground">
-                  {f.q}
-                  <ChevronDown
-                    className="h-4 w-4 shrink-0 text-foreground/50 transition-transform duration-200 group-open:rotate-180"
-                    aria-hidden="true"
+          {/* Real screens from the guest menu, cross-fading inside a phone */}
+          <div className="relative mx-auto w-full max-w-[460px] lg:max-w-none">
+            <div aria-hidden="true" className="absolute inset-y-8 left-0 right-[22%] overflow-hidden rounded-[28px] sm:right-[30%]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/landing/restaurant.webp" alt="" className="h-full w-full object-cover" />
+              <div className="absolute inset-0 bg-[#0A3A24]/25" />
+            </div>
+            <div className="lp-phone relative ml-auto mr-2 w-[248px] rounded-[42px] bg-[#111512] p-[9px] shadow-[0_40px_80px_-30px_rgba(10,30,20,0.55)] sm:mr-6 sm:w-[276px]">
+              <div className="relative aspect-[390/844] overflow-hidden rounded-[34px] bg-[#F7F3EC]">
+                {PHONE_SHOTS.map((s, i) => (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={s.src}
+                    src={s.src}
+                    alt={s.alt}
+                    width={600}
+                    height={1298}
+                    loading={i === 0 ? "eager" : "lazy"}
+                    fetchPriority={i === 0 ? "high" : "auto"}
+                    className={`lp-shot lp-shot-${i + 1} absolute inset-0 h-full w-full object-cover object-top`}
                   />
-                </summary>
-                <p className="mt-3 text-sm text-foreground/70">{f.a}</p>
-              </details>
-            ))}
+                ))}
+              </div>
+            </div>
+            <div className="lp-ticket absolute bottom-2 left-2 w-[214px] rounded-2xl border border-[#E7DFD0] bg-[#FFFDF8] p-3.5 shadow-[0_20px_40px_-20px_rgba(10,30,20,0.45)] sm:left-0">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#0F5132]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#1F9D57]" aria-hidden="true" /> New order
+                </span>
+                <span className="text-[11.5px] text-[#7A7F7B]">just now</span>
+              </div>
+              <p className="mt-1.5 text-[15px] font-bold">Table 3 · ₹508</p>
+              <p className="mt-0.5 text-[12px] leading-snug text-[#5E6660]">1× Aloo ke Gutke, 1× Kadai Chicken, 1× Masala Chai</p>
+            </div>
           </div>
         </section>
 
-        <section className="flex flex-col items-center gap-4 rounded-xl border border-border bg-surface-muted px-6 py-10 pb-8 text-center">
-          <h2 className="text-2xl font-semibold text-foreground">Get started for free</h2>
-          <p className="max-w-xl text-sm text-foreground/70">
-            Pick your OS and run one command — it checks for Docker, installs it if it&apos;s
-            missing, then installs and starts nodedr-pos. No signup, no credit card, no trial
-            period.
-          </p>
-          <QuickstartCommand />
-          <p className="max-w-xl text-xs text-foreground/60">
-            On a CasaOS/ZimaOS box, install it from the app store. Or see the{" "}
-            <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              full source on GitHub
-            </a>
-            .
-          </p>
+        {/* How it works */}
+        <section id="how" className="border-y border-[#E7DFD0] bg-[#FFFDF8]">
+          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-20">
+            <h2 className="lp-serif max-w-[22ch] text-[30px] leading-tight tracking-[-0.015em] sm:text-[38px]">From the table to the kitchen in three steps</h2>
+            <ol className="mt-10 grid gap-8 md:grid-cols-3 md:gap-10">
+              {STEPS.map(({ n, icon: Icon, title: t, body }) => (
+                <li key={n} className="dm-sr border-t border-[#E7DFD0] pt-6">
+                  <div className="flex items-center justify-between">
+                    <span className="lp-serif text-[34px] leading-none text-[#B08A43]">{n}</span>
+                    <Icon className="h-5 w-5 text-[#0F5132]" aria-hidden="true" />
+                  </div>
+                  <h3 className="mt-5 text-[17px] font-semibold">{t}</h3>
+                  <p className="mt-2 text-[15px] leading-[1.6] text-[#5E6660]">{body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
         </section>
 
-        <BrandFooter />
+        {/* Owner side */}
+        <section id="owners" className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:py-24">
+          <div className="dm-sr">
+            <p className="text-[11.5px] font-semibold uppercase tracking-[0.18em] text-[#9A7330]">For the owner</p>
+            <h2 className="lp-serif mt-4 text-[30px] leading-tight tracking-[-0.015em] sm:text-[38px]">Run the floor from one screen</h2>
+            <ul className="mt-7 space-y-4">
+              {OWNER_POINTS.map((x) => (
+                <li key={x} className="flex gap-3 text-[15.5px] leading-[1.55]">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0F5132]/10">
+                    <Check className="h-3 w-3 text-[#0F5132]" strokeWidth={3} aria-hidden="true" />
+                  </span>
+                  {x}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <figure className="dm-sr overflow-hidden rounded-2xl border border-[#E2D9C7] bg-white shadow-[0_30px_60px_-34px_rgba(10,30,20,0.45)]">
+            <div className="flex h-8 items-center gap-1.5 border-b border-[#EEE7DA] bg-[#FBF8F2] px-3.5" aria-hidden="true">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#E3D9C6]" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#E3D9C6]" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#E3D9C6]" />
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/landing/kitchen.webp" alt="Kitchen board with new, cooking, ready and served orders by table" width={1600} height={1000} loading="lazy" className="block w-full" />
+          </figure>
+        </section>
+
+        {/* Closing band */}
+        <section className="relative overflow-hidden bg-[#0A3A24] text-white">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/landing/restaurant.webp" alt="" loading="lazy" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-35" />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#0A3A24] via-[#0A3A24]/85 to-[#0A3A24]/40" />
+          <div className="relative mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-24">
+            <span className="block h-px w-12 bg-[#D8B86F]" aria-hidden="true" />
+            <h2 className="lp-serif mt-6 max-w-[18ch] text-[32px] leading-[1.1] tracking-[-0.015em] sm:text-[44px]">Put your menu on the table.</h2>
+            <p className="mt-4 max-w-[46ch] text-[16px] leading-[1.65] text-white/75 sm:text-[17px]">
+              Your dishes, photos and logo, set up for you. Print the table QR codes and you&apos;re ready to take orders.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              {WA_LINK ? (
+                <a href={WA_LINK} target="_blank" rel="noopener noreferrer" className="lp-btn inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[#F3E3BF] px-6 text-[15px] font-semibold text-[#0A3A24] hover:bg-[#F7EBD0]">
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" /> Talk to us on WhatsApp
+                </a>
+              ) : null}
+              <Link href={GUEST_MENU} className={`lp-btn inline-flex h-12 items-center justify-center gap-2 rounded-full px-6 text-[15px] font-semibold ${WA_LINK ? "border border-white/25 hover:border-white/50" : "bg-[#F3E3BF] text-[#0A3A24] hover:bg-[#F7EBD0]"}`}>
+                Open the guest menu <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        </section>
       </main>
-    </>
+
+      <footer className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-5 py-8 sm:flex-row sm:justify-between sm:px-8">
+        <span className="lp-serif text-[17px]">DineMitra</span>
+        <BrandFooter />
+      </footer>
+    </div>
   );
 }

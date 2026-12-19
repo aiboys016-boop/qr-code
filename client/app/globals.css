@@ -401,3 +401,31 @@ svg.lucide {
   }
 }
 @keyframes dm-sr { from { opacity: 0; transform: translate3d(0, 22px, 0) scale(0.985); } to { opacity: 1; transform: none; } }
+
+/* DineMitra landing page — warm premium (cream, deep green, gold). CSS-only motion, transform/opacity. */
+.lp-serif { font-family: var(--font-display), Georgia, "Times New Roman", serif; font-weight: 600; }
+.lp-in > * { animation: dm-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.lp-in > *:nth-child(2) { animation-delay: 70ms; }
+.lp-in > *:nth-child(3) { animation-delay: 140ms; }
+.lp-in > *:nth-child(4) { animation-delay: 210ms; }
+.lp-in > *:nth-child(5) { animation-delay: 280ms; }
+.lp-phone { animation: lp-phone-in 900ms cubic-bezier(0.16, 1, 0.3, 1) 120ms both; }
+.lp-ticket { animation: lp-ticket-in 700ms cubic-bezier(0.16, 1, 0.3, 1) 900ms both; }
+.lp-shot { opacity: 0; animation: lp-cycle 12s ease-in-out infinite both; }
+.lp-shot-1 { animation-delay: 0s; }
+.lp-shot-2 { animation-delay: 4s; }
+.lp-shot-3 { animation-delay: 8s; }
+.lp-btn { transition: background-color 200ms ease, border-color 200ms ease, transform 160ms ease; }
+.lp-btn:active { transform: scale(0.98); }
+@keyframes lp-phone-in { from { opacity: 0; transform: translate3d(0, 28px, 0); } to { opacity: 1; transform: none; } }
+@keyframes lp-ticket-in { from { opacity: 0; transform: translate3d(-12px, 12px, 0) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes lp-cycle {
+  0% { opacity: 0; transform: scale(1.025); }
+  4%, 33% { opacity: 1; transform: scale(1); }
+  37%, 100% { opacity: 0; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp-in > *, .lp-phone, .lp-ticket { animation: none !important; }
+  .lp-shot { animation: none !important; }
+  .lp-shot-1 { opacity: 1; }
+}
