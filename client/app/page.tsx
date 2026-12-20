@@ -50,7 +50,7 @@ function TableTent({ className = "" }: { className?: string }) {
   return (
     <div className={`rounded-[20px] bg-[#FFFDF8] p-3 shadow-[0_30px_50px_-24px_rgba(0,0,0,0.6)] ring-1 ring-black/5 ${className}`}>
       <div className="rounded-[13px] border border-[#E7DFD0] px-3 pb-3 pt-2.5 text-center">
-        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-[#9A7330]">Pahadi Rasoi Cafe</p>
+        <p className="text-[9.5px] font-semibold uppercase tracking-[0.2em] text-[#85622A]">Pahadi Rasoi Cafe</p>
         <p className="lp-serif mt-1 text-[17px] leading-tight text-[#1B2620]">Scan to order</p>
         <div className="relative mx-auto mt-2.5 aspect-square w-full overflow-hidden rounded-md">
           <TableQr className="block h-full w-full" />
@@ -96,8 +96,8 @@ export default function HomePage() {
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(100deg,#0A3A24_18%,rgba(10,58,36,0.86)_52%,rgba(10,58,36,0.55)_100%)]" />
 
         <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-8">
-          <Link href="/" className="flex items-center gap-2.5" aria-label="DineMitra home">
-            <span className="lp-serif flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#F3E3BF] text-[15px] text-[#0A3A24]">D</span>
+          <Link href="/" className="flex items-center gap-2.5">
+            <span aria-hidden="true" className="lp-serif flex h-8 w-8 items-center justify-center rounded-[10px] bg-[#F3E3BF] text-[15px] text-[#0A3A24]">D</span>
             <span className="lp-serif text-[21px] tracking-[-0.01em]">DineMitra</span>
           </Link>
           <nav className="flex items-center gap-1 text-[14px] font-medium sm:gap-2">
@@ -225,23 +225,23 @@ export default function HomePage() {
               <img src="/landing/kitchen.webp" alt="Kitchen board with new, cooking, ready and served orders by table" width={1600} height={1000} loading="lazy" decoding="async" className="block w-full" />
             </figure>
             <div className="dm-sr order-1 lg:order-2">
-              <p className="text-[11.5px] font-semibold uppercase tracking-[0.2em] text-[#9A7330]">For the owner</p>
+              <p className="text-[11.5px] font-semibold uppercase tracking-[0.2em] text-[#85622A]">For the owner</p>
               <h2 className="lp-serif mt-4 text-[32px] leading-[1.08] tracking-[-0.015em] sm:text-[40px]">
                 Run the whole floor <span className="lp-italic text-[#9A7330]">from one screen</span>
               </h2>
-              <dl className="mt-8 divide-y divide-[#EEE7DA] border-y border-[#EEE7DA]">
+              <ul className="mt-8 divide-y divide-[#EEE7DA] border-y border-[#EEE7DA]">
                 {OWNER_POINTS.map((p) => (
-                  <div key={p.t} className="flex gap-3.5 py-4">
+                  <li key={p.t} className="flex gap-3.5 py-4">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0F5132]">
                       <Check className="h-3 w-3 text-[#F3E3BF]" strokeWidth={3} aria-hidden="true" />
                     </span>
                     <div>
-                      <dt className="text-[15.5px] font-semibold">{p.t}</dt>
-                      <dd className="mt-0.5 text-[14.5px] leading-[1.55] text-[#5E6660]">{p.d}</dd>
+                      <p className="text-[15.5px] font-semibold">{p.t}</p>
+                      <p className="mt-0.5 text-[14.5px] leading-[1.55] text-[#5E6660]">{p.d}</p>
                     </div>
-                  </div>
+                  </li>
                 ))}
-              </dl>
+              </ul>
             </div>
           </div>
         </section>

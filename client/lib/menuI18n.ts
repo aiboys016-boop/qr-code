@@ -131,6 +131,9 @@ const en = {
   fbPick: "Tap a star to rate",
   fbErr: "Could not send — please try again",
   starN: "{n} stars",
+  cancelledTitle: "Order cancelled",
+  cancelledSub: "The restaurant couldn't take this order. Please ask the staff.",
+  newOrder: "Start a new order",
 };
 
 type Dict = Record<keyof typeof en, string>;
@@ -260,6 +263,9 @@ const hi: Dict = {
   fbPick: "रेटिंग के लिए स्टार दबाएँ",
   fbErr: "नहीं भेजा जा सका — फिर से कोशिश करें",
   starN: "{n} स्टार",
+  cancelledTitle: "ऑर्डर कैंसल हो गया",
+  cancelledSub: "रेस्टोरेंट यह ऑर्डर नहीं ले पाया। कृपया स्टाफ़ से बात करें।",
+  newOrder: "नया ऑर्डर शुरू करें",
 };
 
 export type MsgKey = keyof typeof en;

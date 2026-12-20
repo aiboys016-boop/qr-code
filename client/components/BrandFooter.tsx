@@ -3,8 +3,8 @@
 // Keep this credit + source link to stay license-compliant.
 export function BrandFooter({ className }: { className?: string }) {
   return (
-    <p className={`text-center text-[11px] leading-tight text-foreground/40 ${className ?? ""}`}>
-      <span className="font-semibold text-foreground/60">DineMitra</span> · Based on{" "}
+    <p className={`text-center text-[11px] leading-tight text-foreground/70 ${className ?? ""}`}>
+      <span className="font-semibold text-foreground/85">DineMitra</span> · Based on{" "}
       <a
         href="https://github.com/Raktim94/nodedr-pos"
         target="_blank"

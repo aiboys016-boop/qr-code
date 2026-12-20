@@ -90,6 +90,11 @@ app.use((req, res, next) => {
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', version: require('../package.json').version }));
 
+// DineMitra: any change to dishes or settings drops the cached public menu.
+app.use(['/api/products', '/api/settings', '/api/masters', '/api/purchasing', '/api/invoices', '/api/returns', '/api/orders'], (req, res, next) => {
+  if (req.method !== 'GET') res.on('finish', () => require('./lib/menuCache').clear());
+  next();
+});
 app.use('/api/auth', authRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/update', updateRoutes);
@@ -136,6 +141,10 @@ app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
 // eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
+  // Client mistakes from the body parser are 4xx, not server errors (and not worth a stack trace in the log).
+  if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
+  if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'Request is too large' });
+  if (err?.type === 'encoding.unsupported' || err?.type === 'charset.unsupported') return res.status(415).json({ error: 'Unsupported encoding' });
   console.error(err);
   res.status(500).json({ error: 'Internal server error' });
 });

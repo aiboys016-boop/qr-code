@@ -15,11 +15,15 @@ const devanagari = Noto_Sans_Devanagari({
   subsets: ["devanagari"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
+  // not preloaded: the browser fetches it only when Hindi text is actually on screen
+  // (unicode-range), instead of every English visitor downloading ~120 KB first
+  preload: false,
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  preload: false, // only used for codes in the owner screens
 });
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:1994";

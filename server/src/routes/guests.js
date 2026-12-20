@@ -35,11 +35,16 @@ router.post('/stamps/redeem', async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: 'Phone number required' });
   const phone = stamps.cleanPhone(parsed.data.phone);
   const settings = await prisma.shopSettings.findFirst();
-  const card = await stamps.cardForPhone(phone, settings);
-  if (!card) return res.status(400).json({ error: 'Stamp card is switched off' });
-  if (!card.rewardReady) return res.status(409).json({ error: `Only ${card.stamps} of ${card.needed} stamps — reward not ready yet` });
-  await prisma.stampRedemption.create({ data: { phone, reward: card.reward } });
-  res.json({ card: await stamps.cardForPhone(phone, settings) });
+  // Check + write in ONE transaction (SQLite serialises them), so a double tap or two tills
+  // can never hand over the same reward twice.
+  const out = await prisma.$transaction(async (tx) => {
+    const card = await stamps.cardForPhone(phone, settings, tx);
+    if (!card) return { status: 400, body: { error: 'Stamp card is switched off' } };
+    if (!card.rewardReady) return { status: 409, body: { error: `Only ${card.stamps} of ${card.needed} stamps — reward not ready yet` } };
+    await tx.stampRedemption.create({ data: { phone, reward: card.reward } });
+    return { status: 200, body: { card: await stamps.cardForPhone(phone, settings, tx) } };
+  });
+  res.status(out.status).json(out.body);
 });
 
 module.exports = router;

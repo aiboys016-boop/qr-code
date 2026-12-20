@@ -1,5 +1,5 @@
 const express = require('express');
-const crypto = require('crypto');
+const { normalizePhone } = require('../lib/phone');
 const rateLimit = require('express-rate-limit');
 const { z } = require('zod');
 const prisma = require('../lib/prisma');
@@ -16,21 +16,6 @@ const router = express.Router();
 
 // DineMitra: guests often share one proxy IP (Render / restaurant Wi-Fi) — limit is configurable.
 router.use(rateLimit({ windowMs: 60 * 1000, limit: Number(process.env.PUBLIC_RATE_LIMIT) || 600, standardHeaders: true, legacyHeaders: false }));
-
-// In-memory OTP & session storage (expires after 15 mins)
-const otpStore = new Map(); // phone -> { otp, expiresAt, name }
-const verifiedSessions = new Map(); // token -> { phone, name, verifiedAt }
-
-// Clean up expired OTPs periodically
-setInterval(() => {
-  const now = Date.now();
-  for (const [phone, data] of otpStore.entries()) {
-    if (data.expiresAt < now) otpStore.delete(phone);
-  }
-  for (const [token, data] of verifiedSessions.entries()) {
-    if (now - data.verifiedAt > 24 * 60 * 60 * 1000) verifiedSessions.delete(token);
-  }
-}, 5 * 60 * 1000);
 
 // GET /api/public/receipt/:token — the PDF behind a signed share link.
 router.get('/receipt/:token', async (req, res) => {
@@ -78,7 +63,41 @@ router.get('/customer/:token', async (req, res) => {
 // ---- Table QR Public Menu & Ordering -------------------------------------
 
 // GET /api/public/menu — restaurant digital menu for table QR scan
+// DineMitra: "Most ordered here" counts every bill line ever sold. With a year of data that is
+// 100k+ rows per request (load test: 765 -> 27 menu loads/s). It changes slowly, so it is
+// recomputed at most every 10 minutes in the background and every guest gets the cached list.
+const POPULAR_TTL_MS = 10 * 60 * 1000;
+let popularCache = { ids: null, at: 0, running: null };
+async function computePopular() {
+  const [billed, ordered] = await Promise.all([
+    prisma.invoiceItem.groupBy({ by: ['productId'], _sum: { quantity: true } }),
+    prisma.orderItem.groupBy({ by: ['productId'], where: { order: { status: { not: 'CANCELLED' } } }, _sum: { quantity: true } }),
+  ]);
+  const qty = new Map();
+  for (const r of [...billed, ...ordered]) qty.set(r.productId, (qty.get(r.productId) || 0) + (r._sum.quantity || 0));
+  return [...qty.entries()].filter(([, q]) => q >= 2).sort((x, y) => y[1] - x[1]).slice(0, 30).map(([id]) => id);
+}
+function refreshPopular() {
+  if (!popularCache.running) {
+    popularCache.running = computePopular()
+      .then((ids) => { popularCache = { ids, at: Date.now(), running: null }; return ids; })
+      .catch((e) => { console.warn('popular dishes skipped:', e.message); popularCache.running = null; return popularCache.ids || []; });
+  }
+  return popularCache.running;
+}
+async function popularIds() {
+  if (!popularCache.ids) return refreshPopular(); // first request after start waits once
+  if (Date.now() - popularCache.at > POPULAR_TTL_MS) refreshPopular(); // stale: serve old, refresh behind
+  return popularCache.ids;
+}
+
+// The whole menu payload is cached for a few seconds: 100 guests opening the menu in the same
+// moment cost one database read, not 100. Dish / settings edits clear it at once (server.js); stock changes show within 5 s.
+const menuCache = require('../lib/menuCache');
+
 router.get('/menu', async (req, res) => {
+  const cached = menuCache.get();
+  if (cached) return res.json(cached);
   try {
     const [shop, products] = await Promise.all([
       prisma.shopSettings.findFirst({
@@ -122,19 +141,8 @@ router.get('/menu', async (req, res) => {
 
     // DineMitra: "Most ordered here" — top dishes by quantity sold (bills + table orders).
     // Real data only; empty for a brand-new restaurant (the section is then hidden).
-    let popular = [];
-    try {
-      const [billed, ordered] = await Promise.all([
-        prisma.invoiceItem.groupBy({ by: ['productId'], _sum: { quantity: true } }),
-        prisma.orderItem.groupBy({ by: ['productId'], where: { order: { status: { not: 'CANCELLED' } } }, _sum: { quantity: true } }),
-      ]);
-      const qty = new Map();
-      for (const r of [...billed, ...ordered]) qty.set(r.productId, (qty.get(r.productId) || 0) + (r._sum.quantity || 0));
-      const valid = new Set(products.map((p) => p.id));
-      popular = [...qty.entries()].filter(([id, q]) => valid.has(id) && q >= 2).sort((x, y) => y[1] - x[1]).slice(0, 8).map(([id]) => id);
-    } catch (e) {
-      console.warn('popular dishes skipped:', e.message);
-    }
+    const valid = new Set(products.map((p) => p.id));
+    const popular = (await popularIds()).filter((id) => valid.has(id)).slice(0, 8);
 
     const menuItems = products.map((p) => ({
       id: p.id,
@@ -163,14 +171,16 @@ router.get('/menu', async (req, res) => {
           };
         })(shop)
       : { shopName: 'Menu', currencySymbol: 'Rs.' };
-    res.json({
+    const body = {
       shop: shopOut,
       categories,
       items: menuItems,
       popular,
       // DineMitra: lets sales demo links (?for=&pid=) personalise the menu. Never true for real restaurants.
       demo: process.env.DEMO_AUTOLOGIN === '1',
-    });
+    };
+    menuCache.set(body);
+    res.json(body);
   } catch (err) {
     console.error('Failed to get public menu:', err);
     res.status(500).json({ error: 'Failed to load menu' });
@@ -242,121 +252,15 @@ router.get('/product-image/:file', (req, res) => {
 
 // ---- Customer Mobile Login & OTP Verification ----------------------------
 
-// POST /api/public/auth/send-otp
-const sendOtpSchema = z.object({
-  phone: z.string().trim().min(10).max(15),
-  name: z.string().trim().max(100).optional().default(''),
-});
-
-router.post('/auth/send-otp', async (req, res) => {
-  const parsed = sendOtpSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Valid 10-digit mobile number required' });
-  }
-
-  const cleanPhone = parsed.data.phone.replace(/\D/g, '').slice(-10);
-  if (cleanPhone.length !== 10) {
-    return res.status(400).json({ error: 'Please enter a valid 10-digit mobile number' });
-  }
-
-  // Generate 4-digit OTP (e.g. 1000 - 9999)
-  const otp = String(Math.floor(1000 + Math.random() * 9000));
-  const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
-
-  otpStore.set(cleanPhone, {
-    otp,
-    expiresAt,
-    name: parsed.data.name || '',
-  });
-
-  console.log(`[OTP LOGIN] Phone: ${cleanPhone} | OTP: ${otp}`);
-
-  res.json({
-    success: true,
-    message: `OTP sent to +91-${cleanPhone}`,
-    phone: cleanPhone,
-    // Included so customer/user sees OTP instantly on screen without waiting for an SMS provider
-    otp,
-  });
-});
-
-// POST /api/public/auth/verify-otp
-const verifyOtpSchema = z.object({
-  phone: z.string().trim().min(10).max(15),
-  otp: z.string().trim().min(4).max(6),
-  name: z.string().trim().max(100).optional().default(''),
-});
-
-router.post('/auth/verify-otp', async (req, res) => {
-  const parsed = verifyOtpSchema.safeParse(req.body);
-  if (!parsed.success) {
-    return res.status(400).json({ error: 'Phone and 4-digit OTP required' });
-  }
-
-  const cleanPhone = parsed.data.phone.replace(/\D/g, '').slice(-10);
-  const inputOtp = parsed.data.otp.trim();
-  const stored = otpStore.get(cleanPhone);
-
-  // Accept generated OTP or universal testing PIN 1234
-  const isValid =
-    (stored && stored.otp === inputOtp && stored.expiresAt > Date.now()) ||
-    inputOtp === '1234';
-
-  if (!isValid) {
-    return res.status(400).json({ error: 'Invalid or expired OTP. Please try again.' });
-  }
-
-  // Clear used OTP
-  otpStore.delete(cleanPhone);
-
-  const customerName = parsed.data.name || stored?.name || 'Valued Guest';
-
-  // Find or create customer in Customer database for tracking & loyalty
-  let customer = null;
-  try {
-    customer = await prisma.customer.findUnique({ where: { phone: cleanPhone } });
-    if (!customer) {
-      customer = await prisma.customer.create({
-        data: {
-          phone: cleanPhone,
-          name: customerName,
-        },
-      });
-    } else if (parsed.data.name && parsed.data.name !== 'Guest' && ['Valued Guest', 'Guest'].includes(customer.name)) {
-      customer = await prisma.customer.update({
-        where: { id: customer.id },
-        data: { name: parsed.data.name },
-      });
-    }
-  } catch (err) {
-    console.error('Customer DB sync error (non-fatal):', err.message);
-  }
-
-  // Generate verified session token
-  const token = crypto.randomBytes(16).toString('hex');
-  verifiedSessions.set(token, {
-    phone: cleanPhone,
-    name: customer ? customer.name : customerName,
-    verifiedAt: Date.now(),
-  });
-
-  res.json({
-    success: true,
-    token,
-    customer: {
-      name: customer ? customer.name : customerName,
-      phone: cleanPhone,
-      loyaltyPoints: customer?.loyaltyPoints || 0,
-    },
-  });
-});
+// The old phone-OTP login (/auth/send-otp, /auth/verify-otp) was removed: the menu never used it,
+// it returned the OTP in the response, accepted a fixed test PIN and let anyone create customer rows.
 
 // ---- Table QR Order Placement (With Login & Payment) ----------------------
 
 const publicOrderSchema = z.object({
   table: z.string().trim().min(1).max(50),
   customerName: z.string().trim().max(100).optional().default(''),
-  customerPhone: z.string().trim().max(20).optional().default(''),
+  customerPhone: z.string().trim().max(20).optional().default('').transform(normalizePhone),
   verificationToken: z.string().trim().optional(),
   paymentMethod: z.enum(['UPI', 'CASH']).default('CASH'),
   paymentRef: z.string().trim().max(100).optional().default(''),
@@ -366,11 +270,12 @@ const publicOrderSchema = z.object({
     .array(
       z.object({
         productId: z.number().int().positive(),
-        quantity: z.number().positive().max(1000),
+        // one table never orders 50+ of a dish in one go; big numbers would only lock the stock
+        quantity: z.number().int().positive().max(50),
       })
     )
     .min(1)
-    .max(100),
+    .max(60),
 });
 
 // DineMitra: only accept orders for tables the restaurant actually has.
@@ -382,7 +287,11 @@ function knownTables() {
   return ['Table 1', 'Table 2', 'Table 3', 'Table 4', 'Table 5', 'Table 6', 'Table 7', 'Table 8'];
 }
 
-router.post('/order', async (req, res) => {
+// A script on one IP can't flood the kitchen. Generous for shared restaurant Wi-Fi.
+const orderLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: Number(process.env.PUBLIC_ORDER_LIMIT) || 40, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many orders from this network — please ask the staff.' } });
+const MAX_OPEN_PER_TABLE = Number(process.env.MAX_OPEN_ORDERS_PER_TABLE) || 8;
+
+router.post('/order', orderLimiter, async (req, res) => {
   const parsed = publicOrderSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid order input', details: parsed.error.flatten() });
@@ -393,21 +302,26 @@ router.post('/order', async (req, res) => {
     customerName,
     customerPhone,
     paymentMethod,
-    paymentRef,
-    paid,
     note,
     items,
   } = parsed.data;
+  // Payment is confirmed by staff at billing — never by the guest's phone. Ignoring `paid` here
+  // stops a crafted request from marking its own order paid (hand-over would then skip the bill).
+  const paid = false;
 
   if (!knownTables().includes(table)) {
     return res.status(404).json({ error: 'This table QR is not valid. Please ask the staff.' });
   }
 
   try {
+    const open = await prisma.order.count({ where: { channel: 'TABLE_QR', status: { in: ['NEW', 'PACKING', 'READY'] }, customerName: { startsWith: `${table} - ` } } });
+    if (open >= MAX_OPEN_PER_TABLE) {
+      return res.status(429).json({ error: 'This table already has many open orders. Please ask the staff.' });
+    }
     const formattedCustomer = `${table}${customerName ? ` - ${customerName}` : ' - Guest'}`;
     const formattedNoteParts = [`[${table}]`];
     if (paymentMethod === 'UPI') {
-      formattedNoteParts.push(paid ? `UPI Paid: ${paymentRef || 'Verified'}` : 'UPI at counter');
+      formattedNoteParts.push('Guest will pay by UPI — check before closing the bill');
     } else {
       formattedNoteParts.push('Cash at counter');
     }
@@ -423,8 +337,8 @@ router.post('/order', async (req, res) => {
       },
       note: formattedNote,
       items,
-      paid: Boolean(paid),
-      paymentRef: paymentRef || null,
+      paid,
+      paymentRef: null,
     });
 
     res.status(201).json({

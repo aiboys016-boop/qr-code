@@ -46,7 +46,7 @@ const fields = {
   warrantyMonths: z.number().int().min(0).max(240),
   reorderPoint: z.number().min(0).max(1_000_000),
   supplierId: z.number().int().positive().nullable(),
-  description: z.string().trim().max(200).nullable(), // DineMitra
+  description: z.string().trim().max(200).nullable().optional(), // DineMitra (optional: API / bulk import / old clients don't send it)
   // Photo: a PNG/JPEG/WebP data URL to set it, null to remove it. `imageUrl` is
   // the online-lookup suggestion (allow-listed hosts only, fetched server-side).
   image: z.string().max(1_200_000).nullable(),

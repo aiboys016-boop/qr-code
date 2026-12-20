@@ -284,6 +284,7 @@ model Invoice {
   @@index([shiftId])
   @@index([createdAt])
   @@index([customerId])
+  @@index([customerPhone]) // DineMitra: stamp card visits from counter bills
 }
 
 model InvoiceItem {
@@ -503,6 +504,8 @@ model Order {
 
   @@unique([channel, dedupScope, externalId])
   @@index([status])
+  @@index([pickupCode]) // DineMitra: guest status polling + stamp lookup by order code
+  @@index([customerPhone]) // DineMitra: stamp card visits
 }
 
 model OrderItem {
@@ -513,6 +516,9 @@ model OrderItem {
   quantity  Float
   price     Float
   order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId]) // DineMitra: every order lookup / kitchen board loads its items
+  @@index([productId]) // DineMitra: stock reserved by open orders
 }
 
 // A connected WooCommerce / Shopify / generic store. Webhook + API secrets

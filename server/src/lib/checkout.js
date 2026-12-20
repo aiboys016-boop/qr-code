@@ -1,4 +1,5 @@
 const { z } = require('zod');
+const { normalizePhone } = require('./phone');
 const prisma = require('./prisma');
 const { computeSale, round2 } = require('./pricing');
 const { notifyStockChange } = require('./webhooks');
@@ -12,7 +13,7 @@ const verifactu = require('./verifactu/service');
 const checkoutSchema = z
   .object({
     customerName: z.string().trim().max(200).optional().or(z.literal('')),
-    customerPhone: z.string().trim().max(30).optional().or(z.literal('')),
+    customerPhone: z.string().trim().max(30).transform(normalizePhone).optional().or(z.literal('')),
     items: z
       .array(
         z.object({

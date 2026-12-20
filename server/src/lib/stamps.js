@@ -28,22 +28,27 @@ function cardFrom(cfg, visitDays, rewardsTaken) {
   };
 }
 
-async function visitDaysFor(phone) {
+async function visitDaysFor(phone, db = prisma) {
   const p = cleanPhone(phone);
   if (p.length !== 10) return new Set();
+  // Exact matches on the usual ways a number gets typed, so the phone index is used
+  // (an "ends with" search scans every order of every year).
+  // (new orders/bills are saved as plain 10 digits; the other forms cover older rows)
+  const sp = `${p.slice(0, 5)} ${p.slice(5)}`;
+  const forms = [p, `+91${p}`, `91${p}`, `0${p}`, `+91 ${p}`, `+91-${p}`, sp, `+91 ${sp}`, `0${sp}`];
   const [orders, invoices] = await Promise.all([
-    prisma.order.findMany({ where: { customerPhone: { endsWith: p }, status: 'COLLECTED' }, select: { createdAt: true }, take: 5000 }),
-    prisma.invoice.findMany({ where: { customerPhone: { endsWith: p } }, select: { createdAt: true }, take: 5000 }),
+    db.order.findMany({ where: { customerPhone: { in: forms }, status: 'COLLECTED' }, select: { createdAt: true }, take: 5000 }),
+    db.invoice.findMany({ where: { customerPhone: { in: forms } }, select: { createdAt: true }, take: 5000 }),
   ]);
   return new Set([...orders, ...invoices].map((r) => dayKey(r.createdAt)));
 }
 
 /** Card for one phone, or null when stamps are off / no valid phone. */
-async function cardForPhone(phone, settings) {
-  const cfg = settingsView(settings || (await prisma.shopSettings.findFirst()));
+async function cardForPhone(phone, settings, db = prisma) {
+  const cfg = settingsView(settings || (await db.shopSettings.findFirst()));
   const p = cleanPhone(phone);
   if (!cfg.enabled || p.length !== 10) return null;
-  const [days, taken] = await Promise.all([visitDaysFor(p), prisma.stampRedemption.count({ where: { phone: p } })]);
+  const [days, taken] = await Promise.all([visitDaysFor(p, db), db.stampRedemption.count({ where: { phone: p } })]);
   return cardFrom(cfg, days.size, taken);
 }
 

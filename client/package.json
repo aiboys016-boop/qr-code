@@ -50,7 +50,8 @@
     },
     "typescript-eslint": {
       "brace-expansion": "^5.0.9"
-    }
+    },
+    "effect": "^3.22.6"
   },
   "allowScripts": {
     "unrs-resolver": true
