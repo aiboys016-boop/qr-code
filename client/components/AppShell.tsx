@@ -28,6 +28,7 @@ import {
   Network,
   MoreHorizontal,
   QrCode,
+  MessageSquareHeart,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { api } from "@/lib/api";
@@ -55,6 +56,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/inventory", label: "Menu Items", icon: Package, staffOnly: true, primary: true },
   { href: "/pos", label: "Counter Billing", icon: ScanBarcode, staffOnly: true, primary: true },
   { href: "/purchasing", label: "Purchasing", icon: Truck, perm: "purchasing" },
+  { href: "/guests", label: "Guest Feedback", icon: MessageSquareHeart, staffOnly: true },
   { href: "/customers", label: "Customers", icon: Users, staffOnly: true },
   { href: "/sales", label: "Bills", icon: ReceiptText, staffOnly: true },
   { href: "/warranty", label: "Warranty", icon: ShieldCheck, staffOnly: true, serialOnly: true },

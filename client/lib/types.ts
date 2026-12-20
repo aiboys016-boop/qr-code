@@ -48,6 +48,10 @@ export interface ShopSettings {
   menuCoverImage?: string | null;
   menuLogoImage?: string | null;
   menuTagline?: string | null;
+  instagramHandle?: string | null;
+  stampsEnabled?: boolean;
+  stampsNeeded?: number;
+  stampReward?: string | null;
   termsText: string | null;
   cashDrawer: boolean;
   serialTracking: boolean;

@@ -120,6 +120,7 @@ app.use('/api/display', displayRoutes);
 app.use('/api/verifactu', verifactuRoutes);
 app.use('/api/tables', tableRoutes);
 app.use('/api/service', require('./routes/service')); // DineMitra: waiter / water / bill
+app.use('/api/guests', require('./routes/guests')); // DineMitra: guest feedback + stamp cards
 
 // MCP over Streamable HTTP — authenticated with an API key (Bearer), tools
 // limited to that key's scopes. Same rate budget as the External API.

@@ -80,6 +80,11 @@ model ShopSettings {
   menuCoverImage String? // DineMitra: guest menu cover photo (file in data/product-images)
   menuLogoImage  String? // DineMitra: guest menu logo (file in data/product-images)
   menuTagline    String? // DineMitra: e.g. "Pahadi · North Indian · Chinese"
+  instagramHandle String? // DineMitra: guest menu 'Follow us' button (handle only, no @)
+  // DineMitra stamp card: one stamp per visit day (served table order or bill), tied to the phone number.
+  stampsEnabled  Boolean  @default(false)
+  stampsNeeded   Int      @default(6)
+  stampReward    String?
   termsText      String?
   // Optional feature switch: ask for an IMEI / serial number at the moment of
   // sale (and track warranty from it). Off by default — most shops don't need it.
@@ -624,4 +629,30 @@ model VerifactuRecord {
   @@index([invoiceId])
   @@index([status, nextAttemptAt])
   @@map("verifactu_records")
+}
+
+// DineMitra: private note a guest sends to the owner from the table menu.
+// Never linked to Google — every guest sees the same Google / Instagram / feedback buttons.
+model GuestFeedback {
+  id        Int      @id @default(autoincrement())
+  rating    Int
+  message   String?
+  table     String?
+  orderCode String?
+  name      String?
+  phone     String?
+  seen      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// DineMitra: one row each time staff hands over a stamp-card reward.
+model StampRedemption {
+  id        Int      @id @default(autoincrement())
+  phone     String
+  reward    String?
+  createdAt DateTime @default(now())
+
+  @@index([phone])
 }

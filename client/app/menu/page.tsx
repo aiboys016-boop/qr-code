@@ -7,7 +7,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { useSearchParams } from "next/navigation";
 import { display } from "@/lib/fonts";
 import QRCode from "qrcode";
-import { Search, X, Minus, Plus, ChevronRight, Check, Clock, ChefHat, BellRing, ArrowLeft, Loader2, Phone, Star, Banknote, Smartphone, MapPin, Flame, ShoppingBag, Navigation } from "lucide-react";
+import { Search, X, Minus, Plus, ChevronRight, Check, Clock, ChefHat, BellRing, ArrowLeft, Loader2, Phone, Star, Banknote, Smartphone, MapPin, Flame, ShoppingBag, Navigation, MessageSquareText, Gift } from "lucide-react";
 import { ServiceBar } from "@/components/ServiceBar";
 import { translate, catLabel, type Lang, type MsgKey } from "@/lib/menuI18n";
 
@@ -38,7 +38,12 @@ interface MenuItem {
   image: string | null;
   description?: string | null;
 }
-interface ShopInfo { shopName: string; phone?: string | null; address1?: string | null; upiId?: string | null; googleReviewUrl?: string | null; coverImage?: string | null; logoImage?: string | null; tagline?: string | null }
+interface ShopInfo {
+  shopName: string; phone?: string | null; address1?: string | null; upiId?: string | null; googleReviewUrl?: string | null;
+  coverImage?: string | null; logoImage?: string | null; tagline?: string | null;
+  instagram?: string | null; stamps?: { needed: number; reward: string | null } | null;
+}
+interface StampCard { stamps: number; needed: number; rewardReady: boolean }
 interface MenuPayload { shop?: ShopInfo; items?: MenuItem[]; popular?: unknown[]; demo?: boolean }
 const MENU_CACHE_KEY = "dm_menu_cache_v1";
 interface PlacedOrder {
@@ -46,7 +51,7 @@ interface PlacedOrder {
   status: string; total: number; paid: boolean; paymentMethod: string; createdAt: string;
   lines?: { name: string; quantity: number; price: number }[];
 }
-type Sheet = null | "cart" | "details" | "status";
+type Sheet = null | "cart" | "details" | "status" | "feedback";
 
 const STATUS_STEPS: { key: string; label: MsgKey; hint: MsgKey; Icon: typeof Check }[] = [
   { key: "NEW", label: "s0", hint: "s0h", Icon: Check },
@@ -56,6 +61,31 @@ const STATUS_STEPS: { key: string; label: MsgKey; hint: MsgKey; Icon: typeof Che
 const statusIndex = (s: string) => (s === "COLLECTED" ? 3 : Math.max(0, STATUS_STEPS.findIndex((x) => x.key === s)));
 
 // ---------- small UI pieces ----------
+function InstaGlyph({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+// Stamp card dots — filled = visits so far. The newest stamp pops in once.
+function StampDots({ have, need, fresh }: { have: number; need: number; fresh?: boolean }) {
+  return (
+    <span className="flex flex-wrap items-center gap-1.5" aria-hidden="true">
+      {Array.from({ length: need }, (_, i) => {
+        const on = i < have;
+        const last = i === need - 1;
+        return (
+          <span key={i} className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold ${on ? "bg-[#0F5132] text-[#F3E3BF]" : last ? "border border-dashed border-[#C9A55C] text-[#9A7330]" : "border border-[#DCCFB6] text-transparent"} ${on && fresh && i === have - 1 ? "dm-pop" : ""}`}>
+            {on ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : last ? <Gift className="h-3.5 w-3.5" /> : null}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
 function FoodMark({ veg, size = 14 }: { veg: boolean; size?: number }) {
   const c = veg ? "#1B7F3B" : "#8B2E16";
   return (
@@ -269,6 +299,11 @@ function MenuContent() {
 
   const [order, setOrder] = useState<PlacedOrder | null>(null);
   const [upiQr, setUpiQr] = useState("");
+  // stamp card + private feedback
+  const [stampCard, setStampCard] = useState<StampCard | null>(null);
+  const [fbRating, setFbRating] = useState(0);
+  const [fbText, setFbText] = useState("");
+  const [fbState, setFbState] = useState<"idle" | "sending" | "sent" | "error">("idle");
 
   const tabsRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -321,6 +356,7 @@ function MenuContent() {
           s.phone = null;
           s.tagline = null;
           s.logoImage = null;
+          s.instagram = null; // we don't know their handle — never show a wrong one
           const handle = forName.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 16) || "restaurant";
           if (s.upiId) s.upiId = `${handle}@okdemo`;
           setDemoFor(forName);
@@ -492,6 +528,61 @@ function MenuContent() {
   );
   useEffect(() => { if (sheet === "cart" && count === 0) setSheet(null); }, [count, sheet]);
 
+  // ---------- stamp card ----------
+  // Looked up through the guest's own last order code (never by phone alone). Last known card is cached
+  // so the menu shows it instantly on the next visit.
+  const stampsOn = Boolean(shop.stamps);
+  const stampNeed = shop.stamps?.needed ?? 6;
+  const stampReward = shop.stamps?.reward || t("stampDefaultReward");
+  const served0 = order?.status === "COLLECTED";
+  const [stampFresh, setStampFresh] = useState(false);
+  useEffect(() => {
+    if (!stampsOn) return;
+    let before = -1;
+    try { const c = JSON.parse(safeLS.get("dm_stamp_card") || "null"); if (c && typeof c.stamps === "number") { setStampCard(c); before = c.stamps; } } catch { /* ignore */ }
+    const code = served0 && order?.pickupCode ? order.pickupCode : safeLS.get("dm_stamp_code");
+    if (!code) return;
+    let alive = true;
+    fetch(`/api/public/stamps/${encodeURIComponent(code)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!alive || !d?.card) return;
+        const c: StampCard = { stamps: d.card.stamps, needed: d.card.needed, rewardReady: d.card.rewardReady };
+        if (served0 && (c.stamps > before || c.rewardReady)) setStampFresh(true);
+        setStampCard(c);
+        safeLS.set("dm_stamp_card", JSON.stringify(c));
+      })
+      .catch(() => { /* offline — keep the cached card */ });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stampsOn, served0, order?.pickupCode]);
+
+  // ---------- private feedback ----------
+  useEffect(() => {
+    setFbState(order?.pickupCode && safeLS.get(`dm_fb_${order.pickupCode}`) ? "sent" : "idle");
+  }, [order?.pickupCode]);
+  const fbBack = useRef<Sheet>(null); // reopen the sheet the guest came from (order status, or none)
+  const openFeedback = () => { if (fbState === "sent") return; fbBack.current = sheet === "feedback" ? null : sheet; setFbState("idle"); setSheet("feedback"); };
+  const closeFeedback = () => setSheet(fbBack.current);
+  async function sendFeedback() {
+    if (!fbRating || fbState === "sending") return;
+    setFbState("sending");
+    try {
+      const res = await fetch("/api/public/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: fbRating, message: fbText.trim(), table, orderCode: order?.pickupCode || "", name: name.trim(), phone: phone.replace(/\D/g, "").slice(-10) }),
+      });
+      if (!res.ok) throw new Error();
+      if (order?.pickupCode) safeLS.set(`dm_fb_${order.pickupCode}`, "1");
+      setFbState("sent");
+      setFbText("");
+      window.setTimeout(() => setSheet((sh) => (sh === "feedback" ? fbBack.current : sh)), 1600);
+    } catch {
+      setFbState("error");
+    }
+  }
+
   const upiEnabled = Boolean(shop.upiId);
   const upiLink = (amount: number, code: string) =>
     `upi://pay?pa=${encodeURIComponent(shop.upiId || "")}&pn=${encodeURIComponent(shop.shopName)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`${table} #${code}`)}`;
@@ -547,6 +638,7 @@ function MenuContent() {
       };
       safeLS.set("dm_guest_name", name.trim());
       safeLS.set("dm_guest_phone", cleanPhone);
+      if (cleanPhone.length === 10) safeLS.set("dm_stamp_code", placed.pickupCode);
       safeLS.set("dm_active_order", JSON.stringify(placed));
       setOrder(placed);
       setCart({});
@@ -702,6 +794,62 @@ function MenuContent() {
   const served = order?.status === "COLLECTED";
 
   const hasCover = Boolean(shop.coverImage);
+
+  // After the food is served: the same three choices for every guest — no star gate, no reward for any of them.
+  const rowCls = "dm-press flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[#FBF7EF]";
+  const thanksCard = (
+    <div className="dm-rise overflow-hidden rounded-2xl border border-[#E7DFD0] bg-white">
+      <div className="px-4 pb-3 pt-4">
+        <p className="dm-display text-[19px] leading-tight text-zinc-900">{t("thanksTitle")}</p>
+        <p className="mt-1 text-[12.5px] text-zinc-500">{t("thanksSub", { shop: shop.shopName })}</p>
+      </div>
+      <div className="divide-y divide-[#F0E9DC] border-t border-[#F0E9DC]">
+        {shop.googleReviewUrl && (
+          <a href={shop.googleReviewUrl} target="_blank" rel="noopener noreferrer" className={rowCls}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FBF3E2] text-[#B8892F]"><Star className="h-4 w-4 fill-current" aria-hidden="true" /></span>
+            <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-semibold text-zinc-900">{t("rateGoogle")}</span><span className="block text-[12px] text-zinc-500">{t("rateGoogleSub")}</span></span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+          </a>
+        )}
+        {shop.instagram && (
+          <a href={`https://instagram.com/${encodeURIComponent(shop.instagram)}`} target="_blank" rel="noopener noreferrer" className={rowCls}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F7EDF0] text-[#A13D63]"><InstaGlyph className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-[14.5px] font-semibold text-zinc-900">{t("followInsta", { h: shop.instagram })}</span><span className="block text-[12px] text-zinc-500">{t("followInstaSub")}</span></span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+          </a>
+        )}
+        <button type="button" onClick={openFeedback} disabled={fbState === "sent"} className={`${rowCls} disabled:hover:bg-white`}>
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${fbState === "sent" ? "bg-[#0F5132] text-white" : "bg-[#EAF1EC] text-[#0F5132]"}`}>
+            {fbState === "sent" ? <Check className="h-4 w-4" strokeWidth={3} /> : <MessageSquareText className="h-4 w-4" aria-hidden="true" />}
+          </span>
+          <span className="min-w-0 flex-1"><span className="block text-[14.5px] font-semibold text-zinc-900">{fbState === "sent" ? t("fbSentShort") : t("tellOwner")}</span><span className="block text-[12px] text-zinc-500">{t("tellOwnerSub")}</span></span>
+          {fbState !== "sent" && <ChevronRight className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />}
+        </button>
+      </div>
+    </div>
+  );
+
+  // Stamp card strip: invitation before the first stamp, progress after, gold when the reward is ready.
+  const stampStrip = stampsOn ? (
+    <section aria-label={t("stampTitle")} className={`mt-4 rounded-2xl border p-3.5 ${stampCard?.rewardReady ? "border-[#C9A55C] bg-[#FBF3E2]" : "border-[#E7DFD0] bg-white"}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[11.5px] font-semibold uppercase tracking-[0.08em] text-[#9A7330]">{t("stampTitle")}</p>
+          <p className="mt-0.5 text-[14.5px] font-semibold text-zinc-900">
+            {stampCard?.rewardReady ? stampReward : stampCard && stampCard.stamps > 0 ? t("stampProgress", { x: stampCard.stamps, n: stampNeed }) : t("stampRule", { n: stampNeed, reward: stampReward })}
+          </p>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-zinc-500">
+            {stampCard?.rewardReady
+              ? t("stampReady")
+              : stampCard && stampCard.stamps > 0
+                ? `${stampFresh && served ? t("stampAdded") + " · " : ""}${stampNeed - stampCard.stamps === 1 ? t("stampToGo1") : t("stampToGo", { n: stampNeed - stampCard.stamps })}`
+                : t("stampInvite")}
+          </p>
+        </div>
+      </div>
+      <div className="mt-3"><StampDots have={stampCard?.stamps ?? 0} need={stampNeed} fresh={stampFresh} /></div>
+    </section>
+  ) : null;
 
   const tableChip = (
     <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 text-[12.5px] font-bold text-[#0F5132] shadow-sm">
@@ -867,6 +1015,9 @@ function MenuContent() {
                 <span className="mt-3 block"><ProgressLine step={step} served={served} /></span>
               </button>
             )}
+
+            {served && !searchResults && <div className="mt-3">{thanksCard}</div>}
+            {!searchResults && stampStrip}
 
             {/* Most ordered */}
             {!searchResults && popular.length >= 3 && (
@@ -1114,6 +1265,11 @@ function MenuContent() {
               <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, "").slice(0, 10))} inputMode="numeric" autoComplete="tel-national" placeholder={t("mobilePh")}
                 className="h-full w-full rounded-r-xl px-3 text-[15px] outline-none focus-visible:outline-none placeholder:text-zinc-400" />
             </div>
+            {stampsOn && (
+              <span className="mt-1.5 flex items-start gap-1.5 text-[12px] leading-snug text-[#7A6440]">
+                <Gift className="mt-px h-3.5 w-3.5 shrink-0 text-[#9A7330]" aria-hidden="true" /> {t("stampPhoneHint", { n: stampNeed, reward: stampReward })}
+              </span>
+            )}
           </label>
 
           <fieldset>
@@ -1236,22 +1392,58 @@ function MenuContent() {
                 <p className="dm-rise mt-5 flex items-center justify-center gap-1.5 text-[13.5px] font-semibold text-[#0F5132]"><Check className="h-4 w-4" strokeWidth={2.5} /> {t("billPaid")}</p>
               )}
 
-              {served && shop.googleReviewUrl && (
-                <div className="dm-rise mt-4 rounded-2xl bg-[#0F5132]/[0.06] p-4 text-center">
-                  <div className="dm-stagger flex justify-center gap-0.5 text-amber-500" aria-hidden="true">
-                    {[0, 1, 2, 3, 4].map((k) => <Star key={k} className="h-5 w-5 fill-current" />)}
-                  </div>
-                  <p className="mt-2 text-[14.5px] font-semibold text-zinc-900">{t("howWasMeal")}</p>
-                  <p className="mt-0.5 text-[12.5px] text-zinc-600">{t("reviewHelps", { shop: shop.shopName })}</p>
-                  <a href={shop.googleReviewUrl} target="_blank" rel="noopener noreferrer" className="dm-press mt-3 inline-flex h-11 items-center justify-center rounded-full bg-white px-5 text-[14px] font-semibold text-[#0F5132] shadow-sm ring-1 ring-[#0F5132]/20">
-                    {t("rateGoogle")}
-                  </a>
-                </div>
-              )}
+              {served && <div className="mt-4">{thanksCard}</div>}
+              {served && stampStrip}
             </div>
             <div className="border-t border-zinc-100 p-4">
               <button type="button" onClick={() => setSheet(null)} className="dm-press h-12 w-full rounded-xl border border-zinc-300 text-[15px] font-semibold text-zinc-900">
                 {t("addMore")}
+              </button>
+            </div>
+          </>
+        )}
+      </BottomSheet>
+
+      {/* Private note to the owner — not posted anywhere, no reward */}
+      <BottomSheet open={sheet === "feedback"} onClose={closeFeedback} label={t("fbTitle")}>
+        <div className="flex items-start justify-between px-5 pb-1 pt-5">
+          <div>
+            <p className="text-[18px] font-bold tracking-[-0.01em]">{t("fbTitle")}</p>
+            <p className="mt-0.5 text-[13px] leading-snug text-zinc-500">{t("fbSub", { shop: shop.shopName })}</p>
+          </div>
+          <button type="button" aria-label={t("close")} onClick={closeFeedback} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100"><X className="h-4 w-4" /></button>
+        </div>
+        {fbState === "sent" ? (
+          <div className="dm-rise flex flex-col items-center px-6 py-10 text-center">
+            <span className="dm-pop flex h-12 w-12 items-center justify-center rounded-full bg-[#0F5132] text-white"><Check className="h-6 w-6" strokeWidth={3} /></span>
+            <p className="mt-3 text-[15px] font-semibold text-zinc-900">{t("fbSent")}</p>
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
+              <fieldset>
+                <legend className="text-[13px] font-semibold text-zinc-700">{t("fbRate")}</legend>
+                <div className="mt-2 flex gap-1.5" role="radiogroup">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button key={n} type="button" role="radio" aria-checked={fbRating === n} aria-label={t("starN", { n })} onClick={() => { setFbRating(n); buzz(); }}
+                      className="dm-press flex h-12 w-12 items-center justify-center rounded-xl border border-[#E7DFD0] bg-white">
+                      <Star className={`h-6 w-6 transition-colors duration-150 ${n <= fbRating ? "fill-amber-400 text-amber-400" : "text-zinc-300"}`} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+                {!fbRating && <p className="mt-1.5 text-[12px] text-zinc-400">{t("fbPick")}</p>}
+              </fieldset>
+              <label className="block">
+                <span className="text-[13px] font-semibold text-zinc-700">{t("fbTitle")} <span className="font-normal text-zinc-400">{t("optional")}</span></span>
+                <textarea value={fbText} onChange={(e) => setFbText(e.target.value.slice(0, 500))} rows={4} placeholder={t("fbPh")}
+                  className="mt-1.5 w-full resize-none rounded-xl border border-[#E7DFD0] px-3 py-2.5 text-[15px] outline-none placeholder:text-zinc-400 focus:border-zinc-500" />
+              </label>
+              {fbState === "error" && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-700">{t("fbErr")}</p>}
+            </div>
+            <div className="border-t border-zinc-100 p-4">
+              <button type="button" disabled={!fbRating || fbState === "sending"} onClick={sendFeedback}
+                className="dm-press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0F5132] text-[15px] font-semibold text-white disabled:opacity-50">
+                {fbState === "sending" ? <Loader2 className="h-4 w-4 animate-spin" /> : null} {t("fbSend")}
               </button>
             </div>
           </>

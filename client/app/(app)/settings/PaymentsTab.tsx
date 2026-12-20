@@ -23,6 +23,7 @@ export function PaymentsTab({ settings }: { settings: ShopSettings }) {
     <div className="flex max-w-2xl flex-col gap-6">
       <MenuLookCard settings={settings} />
       <UpiCard settings={settings} />
+      <StampCardSettings settings={settings} />
       {/* DineMitra: card terminals / foreign currency are retail extras — hidden for restaurants. */}
       {!RESTAURANT_MODE && <TerminalCard />}
       {!RESTAURANT_MODE && <FxCard base={settings.currencyCode} />}
@@ -102,11 +103,12 @@ function UpiCard({ settings }: { settings: ShopSettings }) {
   const save = useSaver();
   const [upi, setUpi] = useState(settings.upiId ?? "");
   const [review, setReview] = useState(settings.googleReviewUrl ?? "");
+  const [insta, setInsta] = useState(settings.instagramHandle ?? "");
   const [drawer, setDrawer] = useState(settings.cashDrawer);
   return (
     <Card className="flex flex-col gap-5 p-6">
       <div>
-        <h2 className="text-base font-semibold">Guest payments &amp; Google reviews</h2>
+        <h2 className="text-base font-semibold">Guest payments, reviews &amp; Instagram</h2>
         <p className="mt-1 text-sm text-foreground-muted">These show on the table QR menu after a guest orders.</p>
       </div>
       <div className="flex flex-col gap-1.5">
@@ -122,8 +124,43 @@ function UpiCard({ settings }: { settings: ShopSettings }) {
           Get it from Google Business Profile → <b>Ask for reviews</b> → copy link. After the meal every guest sees <b>&quot;Rate us on Google&quot;</b>.
         </p>
       </div>
+      <div className="flex flex-col gap-1.5">
+        <Field label="Instagram handle" placeholder="pahadirasoi.cafe" value={insta} onChange={(e) => setInsta(e.target.value.trim())} />
+        <p className="text-xs leading-relaxed text-foreground-muted">
+          Just the name after instagram.com/ (a pasted link or @ is fine). Guests get a <b>&quot;Follow us&quot;</b> button after the meal and it is printed on the table stands.
+        </p>
+      </div>
+      <p className="rounded-lg bg-surface-muted px-3 py-2 text-xs leading-relaxed text-foreground-muted">
+        Google and Instagram don&apos;t allow rewards for reviews or follows, or asking only happy guests. DineMitra shows the same buttons to every guest and never gives a discount for them — your profile stays safe.
+      </p>
       {!RESTAURANT_MODE && <Toggle label="Open the cash drawer on cash sales" description="Sends the standard drawer-kick pulse through the receipt printer's RJ11 port." checked={drawer} onChange={setDrawer} />}
-      <div><Button onClick={() => save({ upiId: upi, googleReviewUrl: review, cashDrawer: drawer })}>Save</Button></div>
+      <div><Button onClick={() => save({ upiId: upi, googleReviewUrl: review, instagramHandle: insta, cashDrawer: drawer })}>Save</Button></div>
+    </Card>
+  );
+}
+
+// DineMitra stamp card: one stamp per visit day, tied to the guest's phone number.
+function StampCardSettings({ settings }: { settings: ShopSettings }) {
+  const save = useSaver();
+  const [on, setOn] = useState(Boolean(settings.stampsEnabled));
+  const [needed, setNeeded] = useState(String(settings.stampsNeeded ?? 6));
+  const [reward, setReward] = useState(settings.stampReward ?? "");
+  return (
+    <Card className="flex flex-col gap-5 p-6">
+      <div>
+        <h2 className="text-base font-semibold">Stamp card</h2>
+        <p className="mt-1 text-sm text-foreground-muted">Like a paper chai card, but on the guest&apos;s phone. No card to print, nothing to lose.</p>
+      </div>
+      <Toggle label="Give stamps" description="One stamp per visit day when the order is served or billed with the guest's mobile number. Two orders on the same day = one stamp." checked={on} onChange={setOn} />
+      {on && (
+        <>
+          <Select label="Stamps for a reward" value={needed} onChange={(e) => setNeeded(e.target.value)}
+            options={[4, 5, 6, 8, 10, 12].map((n) => ({ value: String(n), label: `${n} visits` }))} />
+          <Field label="Reward" placeholder="e.g. Free dessert, or 1 free chai" maxLength={80} value={reward} onChange={(e) => setReward(e.target.value)} />
+          <p className="text-xs leading-relaxed text-foreground-muted">Guests see their stamps on the menu. When a card is full, hand over the reward and tap <b>Reward given</b> in <b>Guest Feedback → Stamp cards</b>.</p>
+        </>
+      )}
+      <div><Button onClick={() => save({ stampsEnabled: on, stampsNeeded: Number(needed), stampReward: reward.trim() })}>Save stamp card</Button></div>
     </Card>
   );
 }

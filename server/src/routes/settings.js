@@ -50,6 +50,12 @@ const fields = {
   menuCoverImage: z.string().max(1_200_000).nullable().optional(),
   menuLogoImage: z.string().max(1_200_000).nullable().optional(),
   menuTagline: z.string().trim().max(80).optional().or(z.literal('')),
+  // Instagram handle: letters, digits, dot, underscore (a pasted @ or profile link is cleaned on save).
+  instagramHandle: z.string().trim().max(120).transform((v) => v.replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/[/?#].*$/, ''))
+    .refine((v) => v === '' || /^[A-Za-z0-9._]{1,30}$/.test(v), 'Enter an Instagram handle like pahadirasoi').optional(),
+  stampsEnabled: z.boolean(),
+  stampsNeeded: z.number().int().min(2).max(20),
+  stampReward: z.string().trim().max(80).optional().or(z.literal('')),
   termsText: z.string().trim().max(600).optional().or(z.literal('')),
   cashDrawer: z.boolean(),
   serialTracking: z.boolean(),
@@ -74,6 +80,8 @@ const createSchema = z.object({
   invoiceLayout: fields.invoiceLayout.default('receipt'),
   cashDrawer: fields.cashDrawer.default(false),
   serialTracking: fields.serialTracking.default(false),
+  stampsEnabled: fields.stampsEnabled.default(false),
+  stampsNeeded: fields.stampsNeeded.default(6),
 });
 
 // PUT (partial update): no defaults anywhere, so an omitted key is simply

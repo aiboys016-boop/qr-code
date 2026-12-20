@@ -10,6 +10,7 @@ const verifactu = require('../lib/verifactu/service');
 const orders = require('../lib/orders');
 const { readProductImage, NAME_RE } = require('../lib/productImages');
 const { effectivePrice } = require('../lib/pricing');
+const stamps = require('../lib/stamps');
 
 const router = express.Router();
 
@@ -94,6 +95,10 @@ router.get('/menu', async (req, res) => {
           menuCoverImage: true,
           menuLogoImage: true,
           menuTagline: true,
+          instagramHandle: true,
+          stampsEnabled: true,
+          stampsNeeded: true,
+          stampReward: true,
         },
       }),
       prisma.product.findMany({
@@ -146,7 +151,17 @@ router.get('/menu', async (req, res) => {
 
     const img = (f) => (f && NAME_RE.test(f) ? `/api/public/product-image/${f}` : null);
     const shopOut = shop
-      ? (({ menuCoverImage, menuLogoImage, menuTagline, ...rest }) => ({ ...rest, coverImage: img(menuCoverImage), logoImage: img(menuLogoImage), tagline: menuTagline || null }))(shop)
+      ? (({ menuCoverImage, menuLogoImage, menuTagline, instagramHandle, stampsEnabled, stampsNeeded, stampReward, ...rest }) => {
+          const st = stamps.settingsView({ stampsEnabled, stampsNeeded, stampReward });
+          return {
+            ...rest,
+            coverImage: img(menuCoverImage),
+            logoImage: img(menuLogoImage),
+            tagline: menuTagline || null,
+            instagram: instagramHandle || null,
+            stamps: st.enabled ? { needed: st.needed, reward: st.reward } : null,
+          };
+        })(shop)
       : { shopName: 'Menu', currencySymbol: 'Rs.' };
     res.json({
       shop: shopOut,
@@ -159,6 +174,54 @@ router.get('/menu', async (req, res) => {
   } catch (err) {
     console.error('Failed to get public menu:', err);
     res.status(500).json({ error: 'Failed to load menu' });
+  }
+});
+
+// GET /api/public/stamps/:code — the guest's stamp card, looked up through one of
+// their own order codes (so a phone number alone never reveals anyone's visits).
+router.get('/stamps/:code', async (req, res) => {
+  const code = String(req.params.code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,12}$/.test(code)) return res.status(400).json({ error: 'Invalid code' });
+  try {
+    const order = await prisma.order.findFirst({ where: { pickupCode: code }, select: { customerPhone: true } });
+    if (!order?.customerPhone) return res.json({ card: null });
+    res.json({ card: await stamps.cardForPhone(order.customerPhone) });
+  } catch (err) {
+    console.error('stamp card failed:', err);
+    res.status(500).json({ error: 'Failed to load stamp card' });
+  }
+});
+
+// POST /api/public/feedback — a private note to the owner (not Google, no reward).
+const feedbackLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many messages — please try again later.' } });
+const feedbackSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  message: z.string().trim().max(500).optional().default(''),
+  table: z.string().trim().max(50).optional().default(''),
+  orderCode: z.string().trim().max(12).optional().default(''),
+  name: z.string().trim().max(60).optional().default(''),
+  phone: z.string().trim().max(20).optional().default(''),
+});
+router.post('/feedback', feedbackLimiter, async (req, res) => {
+  const parsed = feedbackSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Please choose a rating (1 to 5 stars)' });
+  const d = parsed.data;
+  const phone = stamps.cleanPhone(d.phone);
+  try {
+    await prisma.guestFeedback.create({
+      data: {
+        rating: d.rating,
+        message: d.message || null,
+        table: knownTables().includes(d.table) ? d.table : null,
+        orderCode: /^[A-Z0-9]{4,12}$/i.test(d.orderCode) ? d.orderCode.toUpperCase() : null,
+        name: d.name || null,
+        phone: phone.length === 10 ? phone : null,
+      },
+    });
+    res.status(201).json({ success: true });
+  } catch (err) {
+    console.error('feedback failed:', err);
+    res.status(500).json({ error: 'Could not send — please try again' });
   }
 });
 
