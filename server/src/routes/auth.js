@@ -32,7 +32,7 @@ const registerSchema = z.object({
 
 const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(1),
+  password: z.string().min(1).max(200),
 });
 
 const publicUser = (u) => ({
@@ -120,7 +120,8 @@ router.post('/change-password', requireAuth, async (req, res) => {
   if (!ok) return res.status(401).json({ error: 'Current password is incorrect' });
 
   const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
-  await prisma.user.update({ where: { id: req.user.id }, data: { password: passwordHash } });
+  const updated = await prisma.user.update({ where: { id: req.user.id }, data: { password: passwordHash } });
+  setSessionCookie(res, issueToken(updated)); // this device stays signed in; all others are signed out
   res.status(204).end();
 });
 

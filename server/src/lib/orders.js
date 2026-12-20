@@ -40,11 +40,16 @@ async function reservedByProduct(tx, productIds) {
 
 /** items: [{ productId, quantity }] — prices always come from the catalog. */
 async function createOrder(input) {
-  const { channel, externalId = null, fulfilment = 'PICKUP', customer = {}, items, note = null, paid = false, paymentRef = null, apiKeyId = null, integrationId = null } = input;
-  if (!items?.length) throw err('Order has no items');
+  const { channel, externalId = null, fulfilment = 'PICKUP', customer = {}, note = null, paid = false, paymentRef = null, apiKeyId = null, integrationId = null } = input;
+  if (!input.items?.length) throw err('Order has no items');
+  // DineMitra: the same dish sent as two lines ([{id:5,qty:3},{id:5,qty:3}]) used to pass the stock
+  // check line by line (each saw the full stock) and reserve double. Merge first, then check.
+  const merged = new Map();
+  for (const it of input.items) merged.set(it.productId, (merged.get(it.productId) || 0) + it.quantity);
+  const items = [...merged].map(([productId, quantity]) => ({ productId, quantity }));
   // externalId is only unique within its sender (API key / connected store), so
   // one key can neither read nor squat another key's order ids.
-  const dedupScope = apiKeyId ? `key:${apiKeyId}` : integrationId ? `store:${integrationId}` : '';
+  const dedupScope = input.dedupScope || (apiKeyId ? `key:${apiKeyId}` : integrationId ? `store:${integrationId}` : '');
 
   return prisma.$transaction(async (tx) => {
     if (externalId) {
@@ -76,6 +81,14 @@ async function createOrder(input) {
       include: { items: true },
     });
     return { order, deduplicated: false };
+  }).catch(async (e) => {
+    // Two copies of the same request at the same moment (double tap / network retry): the unique
+    // key lets only one row in; the loser returns that order instead of a 500.
+    if (externalId && e?.code === 'P2002') {
+      const prior = await prisma.order.findUnique({ where: { channel_dedupScope_externalId: { channel, dedupScope, externalId } }, include: { items: true } });
+      if (prior) return { order: prior, deduplicated: true };
+    }
+    throw e;
   }).then((out) => {
     if (!out.deduplicated) emitOrderEvent('order.created', out.order, null);
     return out;
@@ -106,7 +119,11 @@ async function setStatus(id, status) {
   const o = await prisma.order.findUnique({ where: { id }, include: { items: true } });
   if (!o) throw err('Order not found', 404);
   if (!(NEXT[o.status] || []).includes(status)) throw err(`Cannot move an order from ${o.status} to ${status}`, 409);
-  const updated = await prisma.order.update({ where: { id }, data: { status }, include: { items: true } });
+  // Conditional write: if the counter billed the order (COLLECTED) between our read and this
+  // write, the kitchen's "cancel" must not overwrite a paid, billed order.
+  const moved = await prisma.order.updateMany({ where: { id, status: o.status }, data: { status } });
+  if (moved.count !== 1) throw err('The order changed meanwhile — refresh and try again', 409);
+  const updated = await prisma.order.findUnique({ where: { id }, include: { items: true } });
   emitOrderEvent('order.updated', updated, o.status);
   return updated;
 }

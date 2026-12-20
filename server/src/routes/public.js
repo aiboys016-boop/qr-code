@@ -13,6 +13,11 @@ const { effectivePrice } = require('../lib/pricing');
 const stamps = require('../lib/stamps');
 
 const router = express.Router();
+// Guest-typed text goes to the kitchen screen, printer and owner pages: drop control characters
+// and invisible bidi overrides (they can reverse or hide text), keep Hindi, emoji, everything else.
+// (cleanLines keeps line breaks for longer messages)
+const cleanLines = (s) => String(s).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+const cleanText = (s) => String(s).replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, ' ').replace(/ {2,}/g, ' ').trim();
 
 // DineMitra: guests often share one proxy IP (Render / restaurant Wi-Fi) — limit is configurable.
 router.use(rateLimit({ windowMs: 60 * 1000, limit: Number(process.env.PUBLIC_RATE_LIMIT) || 600, standardHeaders: true, legacyHeaders: false }));
@@ -206,10 +211,10 @@ router.get('/stamps/:code', async (req, res) => {
 const feedbackLimiter = rateLimit({ windowMs: 10 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many messages — please try again later.' } });
 const feedbackSchema = z.object({
   rating: z.number().int().min(1).max(5),
-  message: z.string().trim().max(500).optional().default(''),
+  message: z.string().trim().max(500).optional().default('').transform(cleanLines),
   table: z.string().trim().max(50).optional().default(''),
   orderCode: z.string().trim().max(12).optional().default(''),
-  name: z.string().trim().max(60).optional().default(''),
+  name: z.string().trim().max(60).optional().default('').transform(cleanText),
   phone: z.string().trim().max(20).optional().default(''),
 });
 router.post('/feedback', feedbackLimiter, async (req, res) => {
@@ -257,21 +262,25 @@ router.get('/product-image/:file', (req, res) => {
 
 // ---- Table QR Order Placement (With Login & Payment) ----------------------
 
+const MAX_QTY = 50;
+
 const publicOrderSchema = z.object({
   table: z.string().trim().min(1).max(50),
-  customerName: z.string().trim().max(100).optional().default(''),
+  // one id per "Place order" tap, reused if the phone retries after a network drop -> never a double order
+  clientOrderId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
+  customerName: z.string().trim().max(100).optional().default('').transform(cleanText),
   customerPhone: z.string().trim().max(20).optional().default('').transform(normalizePhone),
   verificationToken: z.string().trim().optional(),
   paymentMethod: z.enum(['UPI', 'CASH']).default('CASH'),
   paymentRef: z.string().trim().max(100).optional().default(''),
   paid: z.boolean().default(false),
-  note: z.string().trim().max(300).optional().default(''),
+  note: z.string().trim().max(300).optional().default('').transform(cleanText),
   items: z
     .array(
       z.object({
         productId: z.number().int().positive(),
         // one table never orders 50+ of a dish in one go; big numbers would only lock the stock
-        quantity: z.number().int().positive().max(50),
+        quantity: z.number().int().positive().max(MAX_QTY),
       })
     )
     .min(1)
@@ -299,12 +308,18 @@ router.post('/order', orderLimiter, async (req, res) => {
 
   const {
     table,
+    clientOrderId,
     customerName,
     customerPhone,
     paymentMethod,
     note,
     items,
   } = parsed.data;
+  const perDish = new Map();
+  for (const it of items) perDish.set(it.productId, (perDish.get(it.productId) || 0) + it.quantity);
+  if ([...perDish.values()].some((q) => q > MAX_QTY)) {
+    return res.status(400).json({ error: `At most ${MAX_QTY} of one dish per order` });
+  }
   // Payment is confirmed by staff at billing — never by the guest's phone. Ignoring `paid` here
   // stops a crafted request from marking its own order paid (hand-over would then skip the bill).
   const paid = false;
@@ -328,8 +343,10 @@ router.post('/order', orderLimiter, async (req, res) => {
     if (note) formattedNoteParts.push(note);
     const formattedNote = formattedNoteParts.join(' | ');
 
-    const { order } = await orders.createOrder({
+    const { order, deduplicated } = await orders.createOrder({
       channel: 'TABLE_QR',
+      externalId: clientOrderId || null,
+      dedupScope: clientOrderId ? 'qr' : undefined,
       fulfilment: 'DINE_IN',
       customer: {
         name: formattedCustomer,
@@ -341,8 +358,9 @@ router.post('/order', orderLimiter, async (req, res) => {
       paymentRef: null,
     });
 
-    res.status(201).json({
+    res.status(deduplicated ? 200 : 201).json({
       success: true,
+      deduplicated: Boolean(deduplicated),
       order: {
         id: order.id,
         pickupCode: order.pickupCode,
@@ -360,14 +378,16 @@ router.post('/order', orderLimiter, async (req, res) => {
     });
   } catch (err) {
     console.error('Table QR Order failed:', err);
-    res.status(err.status || 500).json({ error: err.message || 'Failed to place order' });
+    // our own errors (stock, unknown dish) are written for guests; anything else stays in the log
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    res.status(500).json({ error: 'Could not place the order. Please try again or ask the staff.' });
   }
 });
 
 // GET /api/public/order/:code — check order status for customer tracking screen
 router.get('/order/:code', async (req, res) => {
   const code = String(req.params.code || '').trim().toUpperCase();
-  if (!code) return res.status(400).json({ error: 'Invalid order code' });
+  if (!/^[A-Z0-9]{4,12}$/.test(code)) return res.status(400).json({ error: 'Invalid order code' });
 
   try {
     const order = await prisma.order.findFirst({

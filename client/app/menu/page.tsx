@@ -531,6 +531,8 @@ function MenuContent() {
     if (n <= 0) delete copy[id]; else copy[id] = n;
     return copy;
   });
+  const orderKey = useRef<string | null>(null);
+  useEffect(() => { orderKey.current = null; }, [cart]); // a changed cart is a new order
   const lines = useMemo(() => Object.entries(cart).map(([id, qty]) => ({ item: items.find((i) => i.id === Number(id))!, qty })).filter((l) => l.item), [cart, items]);
   const count = lines.reduce((s, l) => s + l.qty, 0);
   const total = lines.reduce((s, l) => s + l.item.price * l.qty, 0);
@@ -621,12 +623,17 @@ function MenuContent() {
   };
 
   async function placeOrder() {
+    if (placing) return; // a second tap while sending does nothing
     setFormError("");
     const cleanPhone = phone.replace(/\D/g, "").slice(-10);
     if (phone.trim() && cleanPhone.length !== 10) { setFormError(t("badPhone")); return; }
+    // Same id for every retry of this order: if the network dropped AFTER the kitchen got it,
+    // tapping again returns that order instead of sending a second one.
+    if (!orderKey.current) orderKey.current = newOrderKey();
     setPlacing(true);
+    let res: Response;
     try {
-      const res = await fetch("/api/public/order", {
+      res = await fetch("/api/public/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -639,10 +646,24 @@ function MenuContent() {
           paid: false,
           note: note.trim(),
           items: lines.map((l) => ({ productId: l.item.id, quantity: l.qty })),
+          clientOrderId: orderKey.current,
         }),
       });
+    } catch {
+      setFormError(t("offlineTry"));
+      setPlacing(false);
+      return;
+    }
+    try {
       const data = await res.json().catch(() => ({}));
+      if ((res.status === 404 || res.status === 409) && !/table/i.test(String(data.error || ""))) {
+        // a dish was removed / sold out / repriced since the menu loaded: refresh, let the guest re-check
+        orderKey.current = null;
+        await load();
+        throw new Error(t("itemsChanged"));
+      }
       if (!res.ok || !data.order) throw new Error(data.error || t("orderFailed"));
+      orderKey.current = null;
       const placed: PlacedOrder = {
         id: data.order.id, pickupCode: data.order.pickupCode, table, customerName: data.order.customerName,
         status: data.order.status, total: data.order.total, paid: data.order.paid, paymentMethod: payMode, createdAt: data.order.createdAt,
@@ -1473,6 +1494,11 @@ function MenuContent() {
       </BottomSheet>
     </div>
   );
+}
+
+function newOrderKey() {
+  try { if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID(); } catch { /* http on a LAN */ }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 
 // "+91 98765 43210" / "098765 43210" (typed, pasted or phone autofill) -> "9876543210".

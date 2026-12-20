@@ -14,8 +14,13 @@ const TOKEN_COOKIE = 'nodedr_session';
 const TOKEN_TTL = '30d';
 const TOKEN_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 
+// Fingerprint of the current password hash. Changing the password (or the owner resetting a
+// staff password) changes it, so every older session — a lost phone, an ex-employee's tablet —
+// stops working at once instead of staying valid for 30 days.
+const passwordStamp = (hash) => require('crypto').createHash('sha256').update(String(hash || '')).digest('base64url').slice(0, 16);
+
 function issueToken(user) {
-  return jwt.sign({ sub: user.id, email: user.email, role: user.role }, JWT_SECRET, {
+  return jwt.sign({ sub: user.id, email: user.email, role: user.role, pwv: passwordStamp(user.password) }, JWT_SECRET, {
     algorithm: 'HS256',
     expiresIn: TOKEN_TTL,
   });
@@ -68,6 +73,7 @@ async function requireAuth(req, res, next) {
   } else {
     try {
       payload = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
+      payload.fromToken = true;
     } catch {
       const demoId = await demoUserId();
       if (!demoId) return res.status(401).json({ error: 'Invalid or expired session' });
@@ -76,6 +82,10 @@ async function requireAuth(req, res, next) {
   }
 
   const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+  if (user && payload.fromToken && payload.pwv !== passwordStamp(user.password)) {
+    clearSessionCookie(res);
+    return res.status(401).json({ error: 'Password was changed — please sign in again' });
+  }
   if (!user || !user.active) {
     clearSessionCookie(res);
     return res.status(401).json({ error: 'Account not found or disabled' });

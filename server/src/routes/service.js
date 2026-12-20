@@ -38,7 +38,7 @@ function persist() {
 const createSchema = z.object({
   table: z.string().trim().min(1).max(50),
   type: z.enum(TYPES),
-  note: z.string().trim().max(120).optional().default(''),
+  note: z.string().trim().max(120).optional().default('').transform((s) => s.replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]+/g, ' ').trim()),
 });
 
 // POST /api/service/request — public, from the guest's phone

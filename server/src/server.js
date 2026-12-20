@@ -50,6 +50,17 @@ app.use(helmet({ contentSecurityPolicy: false })); // CSP is served by the Next.
 app.use(compression()); // JSON/CSV shrink ~80%; PDFs are already compressed and skipped by the filter
 app.use(cors({ origin: FRONTEND_ORIGIN, credentials: true }));
 app.use(cookieParser());
+// DineMitra: the session cookie is SameSite=None, so another website could make a signed-in owner's
+// browser send a POST here (CSRF), e.g. a hidden form that hands over or cancels orders.
+// Browsers label such requests "Sec-Fetch-Site: cross-site"; refuse writes from them unless they
+// come from the configured frontend. Server-to-server calls (webhooks, API keys) send no such header.
+app.use((req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (req.get('sec-fetch-site') === 'cross-site' && req.get('origin') !== FRONTEND_ORIGIN) {
+    return res.status(403).json({ error: 'Cross-site request refused' });
+  }
+  next();
+});
 // Keep the exact received bytes for signed-webhook routes only — HMACs are
 // computed over the raw body, and buffering it everywhere would waste memory.
 app.use(
