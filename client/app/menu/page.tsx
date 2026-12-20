@@ -1326,7 +1326,7 @@ function MenuContent() {
               <div>
                 <p className="text-[12.5px] font-medium text-zinc-600">{order.table} · {t("order")} <span className="font-mono font-semibold text-zinc-700">#{order.pickupCode}</span></p>
                 <p className={`mt-0.5 text-[20px] font-bold tracking-[-0.01em] ${cancelled ? "text-red-700" : ""}`}>{cancelled ? t("cancelledTitle") : served ? t("enjoy") : t(STATUS_STEPS[step]?.label ?? "s0")}</p>
-                <p className="text-[13px] text-zinc-600">{cancelled ? t("cancelledSub") : served ? t("served") : `${t(STATUS_STEPS[step]?.hint ?? "s0h")} · ${placedAgo(order)}`}</p>
+                <p className="text-[13px] text-zinc-600">{cancelled ? placedAgo(order) : served ? t("served") : `${t(STATUS_STEPS[step]?.hint ?? "s0h")} · ${placedAgo(order)}`}</p>
               </div>
               <button type="button" aria-label={t("close")} onClick={() => setSheet(null)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-100"><X className="h-4 w-4" /></button>
             </div>
@@ -1415,11 +1415,13 @@ function MenuContent() {
               {served && <div className="mt-4">{thanksCard}</div>}
               {served && stampStrip}
             </div>
-            <div className="border-t border-zinc-100 p-4">
-              <button type="button" onClick={() => setSheet(null)} className="dm-press h-12 w-full rounded-xl border border-zinc-300 text-[15px] font-semibold text-zinc-900">
-                {t("addMore")}
-              </button>
-            </div>
+            {!cancelled && (
+              <div className="border-t border-zinc-100 p-4">
+                <button type="button" onClick={() => setSheet(null)} className="dm-press h-12 w-full rounded-xl border border-zinc-300 text-[15px] font-semibold text-zinc-900">
+                  {t("addMore")}
+                </button>
+              </div>
+            )}
           </>
         )}
       </BottomSheet>
